@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+ai4mars_data/
+*.zip
+.ipynb_checkpoints/
