@@ -46,11 +46,26 @@ This is far below the ≥500/class requirement.
 
 All three classes comfortably clear the ≥500/class threshold. No changes needed to the training set — the Hazard shortage is isolated to the test set only.
 
-### Planned fix
-Supplement the Hazard class specifically with Big Rock-labeled patches drawn from the other missions' test sets (MER, M2020), while keeping Safe/Caution patches sourced only from Curiosity. **This supplementing is needed only for the test set** — the training set already has sufficient Hazard patches (6,471) and requires no changes. This is a targeted fix for one underrepresented class in one split, not a change in overall dataset scope — already anticipated as a backup option in the project proposal's prepared Q&A.
+### Test-set fix: MER pooling
+Supplementing the Hazard class specifically with Big Rock-labeled patches from MER's expert-labeled test set (Spirit + Opportunity combined test set — M2020/Perseverance has no comparable expert-labeled test split, so it isn't used), while keeping Safe/Caution patches sourced only from Curiosity. MER's test set contributes 37 additional Hazard patches, bringing the combined total to 44 — still short of 500. Flagged to the course instructor (via email) and discussed with a senior, who endorsed this approach; proceeding with it while awaiting instructor confirmation. This is a targeted fix for one underrepresented class in one split, not a change in overall dataset scope.
+
+### Sol-aware train/validation split
+MSL filenames don't expose a clean sol number directly (only a raw SCLK spacecraft-clock timestamp). Implemented a sol-aware split by sorting all training images chronologically by SCLK, dividing the sorted timeline into 40 windows (clusters of temporally-close images), and randomly assigning whole windows to train or validation (80/20) — never splitting a single window's images across both. This avoids leakage from overlapping same-day images while still giving validation a representative sample across the full mission timeline.
+
+Two bugs found and fixed during implementation:
+- SCLK regex initially missed 37 right-camera (`NR`) filenames, only matching left-camera (`NL`) ones — fixed by widening the pattern to `N[LR][AB]_`
+- Window division using integer floor division initially dropped a small remainder of images — fixed by redistributing leftover images across the first few windows instead of discarding them
+
+Final split: 12,852 training images / 3,212 validation images (16,064 total, fully accounted for, zero image overlap between splits).
+
+### Train/validation patch extraction — verified
+Ran patch extraction on the sol-aware split. Confirmed zero image overlap between train and validation, and confirmed combined counts exactly match the full-dataset totals (no patches lost or duplicated):
+- Train: Safe 162,496 / Caution 299,823 / Hazard 5,778
+- Validation: Safe 55,872 / Caution 66,547 / Hazard 693
+
 
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
-- [ ] Pull supplementary Big Rock patches from MER/M2020 **test sets only** to bring test-set Hazard up to ≥500
-- [ ] Implement sol-based train/validation split
+- [ ] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class (approach decided, code not yet written)
+- [x] Implement sol-based train/validation split — done, verified leak-free
 - [ ] Begin Week 2 (handcrafted features, Logistic Regression, Random Forest)
