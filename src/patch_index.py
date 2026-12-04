@@ -462,6 +462,21 @@ def load_index(artifact_dir="artifacts/patch_dataset", split: str | None = None)
     return index, images, manifest
 
 
+def expert_test_rows(index: pd.DataFrame, pool_mer_hazard: bool = True) -> pd.DataFrame:
+    """Rows of the expert-labeled test set used for the final evaluation.
+
+    All Curiosity test patches, plus the hazard patches of the MER expert test
+    set when ``pool_mer_hazard`` is set. MER supplements the hazard class only;
+    safe and caution come from Curiosity alone. The ``mission`` column tells the
+    two apart, and they should be reported apart: MER patches come from other
+    rovers and cameras, so recall on them measures transfer across missions.
+    """
+    keep = index["split"] == "test"
+    if pool_mer_hazard:
+        keep |= (index["split"] == "test_mer") & (index["label"] == TIERS.index("hazard"))
+    return index[keep]
+
+
 def relabel(index: pd.DataFrame, hazard_threshold: float) -> np.ndarray:
     """Tier labels of the indexed patches at a different hazard threshold."""
     return tier_labels(index[list(COUNT_COLUMNS)].to_numpy(), hazard_threshold)

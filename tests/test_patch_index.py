@@ -212,3 +212,14 @@ def test_at_seen_position(tiny_index):
     assert flagged.any() and not flagged.all()  # 4 images per stop, 6 per window: some stops straddle
     mer = images[images.split == "test_mer"]
     assert not pi.at_seen_position(mer, mer).any()
+
+
+def test_expert_test_rows_pool_only_mer_hazard(tiny_index):
+    index, _, manifest = tiny_index
+    counts = manifest["counts"]
+    pooled = pi.expert_test_rows(index)
+    assert len(pooled) == counts["test"]["patches"] + counts["test_mer"]["hazard"]
+    mer = pooled[pooled["mission"] == "mer"]
+    assert len(mer) == counts["test_mer"]["hazard"] > 0 and set(mer["label"]) == {2}
+    assert set(pooled.loc[pooled["mission"] == "msl", "split"]) == {"test"}
+    assert len(pi.expert_test_rows(index, pool_mer_hazard=False)) == counts["test"]["patches"]
