@@ -162,11 +162,35 @@ Cross-validated over 591,209 patches; 95% intervals in brackets.
 - **Size.** Logistic regression is 1 kB. The forest as fitted has 13.6 million nodes, 217 MB at 16 bytes per node. A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.25 million nodes, 4 MB, and loses 1.4 points of recall at 10% flagged [-3.3, +0.1].
 - **Features.** The four intensity moments alone reach 62% recall at 10% flagged, against 71% for all 42 features. Local binary patterns are the group whose removal costs the most (3.2 points). Results of all variants are in `results/ablations/`.
 
+## Status: Week 3: hazard-rule sensitivity
+
+```bash
+python scripts/run_sensitivity.py --protocol cv      # per model: 3 rules x 5 folds = 15 fits
+```
+
+`src/sensitivity.py` fits a model with labels under each hazard rule (10%, 20%, 30% big rock) and scores its held-out predictions against the labels under every rule. Nothing is extracted again: the kept patches do not depend on the rule, so each variant is a relabel of the saved index (755 patches change label at 10%, 579 at 30%). The harness takes any function from (rows to fit on, their labels, rows to score) to probabilities, so the CNN goes through the same grid.
+
+Trained and scored under the same rule, cross-validated:
+
+| Model | Hazard rule | Hazard patches | AUPRC | Hazard recall at 10% flagged | Flagged to catch 95% |
+|---|---|---|---|---|---|
+| Logistic regression | 10% | 7,226 | 0.187 | 68% | 45% |
+| Logistic regression | 20% | 6,471 | 0.194 | 71% | 41% |
+| Logistic regression | 30% | 5,892 | 0.195 | 73% | 40% |
+| Random forest | 10% | 7,226 | 0.201 | 71% | 44% |
+| Random forest | 20% | 6,471 | 0.203 | 74% | 41% |
+| Random forest | 30% | 5,892 | 0.204 | 75% | 40% |
+
+- **The rule used for training hardly matters.** Scored against the 20% labels, recall at 10% flagged moves by 0.7 points (logistic regression) and 0.5 points (forest) across the three training rules.
+- **A stricter rule is an easier task.** Fewer and larger rocks are left, and both models find them more easily: recall at 10% flagged rises by 4 to 5 points from the 10% rule to the 30% rule.
+- **No conclusion changes.** The shifts are smaller than the intervals above, and the forest stays slightly ahead under every rule. The full 3 x 3 grids are in `results/sensitivity/`.
+
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
 - [x] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class: indexed as split `test_mer`, pooled by `expert_test_rows` (final evaluation still to run, once)
 - [x] Save finalized patch dataset and metadata, with reusable loading: `artifacts/patch_dataset/`, `patch_index.load_index`
 - [x] Implement sol-based train/validation split — done, no image shared between the splits (rover-stop overlap at window boundaries: see Data audit)
 - [x] Week 2: handcrafted features, logistic regression and random forest with class weighting, evaluation code and protocols
-- [ ] Week 3: CNN; hazard-rule sensitivity at 10% / 20% / 30%
+- [x] Week 3 (classical models): hazard-rule sensitivity at 10% / 20% / 30%
+- [ ] Week 3: CNN, through the same protocols (`classical.run_cv`, `sensitivity.run_sensitivity`)
 - [ ] Week 4: efficiency benchmarks; report
