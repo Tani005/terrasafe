@@ -138,10 +138,9 @@ def hazard_per_window(index: pd.DataFrame, images: pd.DataFrame, n_folds: int = 
 def cv_shared_positions(index: pd.DataFrame, images: pd.DataFrame, n_folds: int = 5) -> pd.DataFrame:
     """Per cross-validation fold: evaluation data taken at a rover stop the model also trained on.
 
-    Fold k is evaluated by a model fit on every fold except k and the calibration
-    fold k+1. ``*_seen_by_fit`` counts evaluation images, patches and hazard
-    patches at a stop that also occurs in the fit folds; ``*_seen_by_fit_or_calibration``
-    adds the calibration fold.
+    Fold k is scored by a model fit on all the other folds. ``*_seen_by_fit``
+    counts the fold's images, patches and hazard patches taken at a stop that
+    also occurs in those other folds.
     """
     dev_images = images[images["split"].isin(["train", "val"])]
     dev_patches = index[index["split"].isin(["train", "val"])]
@@ -152,18 +151,18 @@ def cv_shared_positions(index: pd.DataFrame, images: pd.DataFrame, n_folds: int 
     is_hazard = (dev_patches["label"] == HAZARD).to_numpy()
     rows = []
     for k in range(n_folds):
-        calibration = (k + 1) % n_folds
         eval_images, eval_patches = dev_images[image_fold == k], dev_patches[patch_fold == k]
-        row = {"fold": k, "calibration_fold": calibration, "images": len(eval_images), "patches": len(eval_patches),
-               "hazard_patches": int(is_hazard[patch_fold == k].sum())}
-        for name, others in (("fit", ~np.isin(image_fold, [k, calibration])),
-                             ("fit_or_calibration", image_fold != k)):
-            seen = dev_images[others]
-            patch_flag = at_seen_position(eval_patches, seen)
-            row[f"images_seen_by_{name}"] = int(at_seen_position(eval_images, seen).sum())
-            row[f"patches_seen_by_{name}"] = int(patch_flag.sum())
-            row[f"hazard_patches_seen_by_{name}"] = int((patch_flag & is_hazard[patch_fold == k]).sum())
-        rows.append(row)
+        seen = dev_images[image_fold != k]
+        patch_flag = at_seen_position(eval_patches, seen)
+        rows.append({
+            "fold": k,
+            "images": len(eval_images),
+            "patches": len(eval_patches),
+            "hazard_patches": int(is_hazard[patch_fold == k].sum()),
+            "images_seen_by_fit": int(at_seen_position(eval_images, seen).sum()),
+            "patches_seen_by_fit": int(patch_flag.sum()),
+            "hazard_patches_seen_by_fit": int((patch_flag & is_hazard[patch_fold == k]).sum()),
+        })
     return pd.DataFrame(rows)
 
 

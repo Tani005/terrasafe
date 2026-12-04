@@ -45,17 +45,16 @@ def test_cv_shared_positions(tiny_index):
     index, images, manifest = tiny_index
     table = audit.cv_shared_positions(index, images, n_folds=5)
     counts = manifest["counts"]
-    assert table["fold"].tolist() == [0, 1, 2, 3, 4] and table["calibration_fold"].tolist() == [1, 2, 3, 4, 0]
-    assert table["images"].sum() == 60
+    assert table["fold"].tolist() == [0, 1, 2, 3, 4] and table["images"].sum() == 60
     assert table["hazard_patches"].sum() == counts["train"]["hazard"] + counts["val"]["hazard"]
     assert table.loc[0, "hazard_patches"] == counts["val"]["hazard"]  # fold 0 is the validation split
-    assert (table["images_seen_by_fit"] <= table["images_seen_by_fit_or_calibration"]).all()
-    assert (table["images_seen_by_fit_or_calibration"] <= table["images"]).all()
-    assert table["images_seen_by_fit_or_calibration"].sum() > 0
+    assert (table["images_seen_by_fit"] <= table["images"]).all() and table["images_seen_by_fit"].sum() > 0
+    assert (table["hazard_patches_seen_by_fit"] <= table["hazard_patches"]).all()
     # fold 0 against all other folds is the validation-versus-training comparison
     val_vs_train = audit.shared_position_summary(index, images, "val", ("train",))
-    assert table.loc[0, "images_seen_by_fit_or_calibration"] == val_vs_train["images_at_seen_position"]
-    assert table.loc[0, "hazard_patches_seen_by_fit_or_calibration"] == val_vs_train["hazard_patches_at_seen_position"]
+    assert table.loc[0, "images_seen_by_fit"] == val_vs_train["images_at_seen_position"]
+    assert table.loc[0, "patches_seen_by_fit"] == val_vs_train["patches_at_seen_position"]
+    assert table.loc[0, "hazard_patches_seen_by_fit"] == val_vs_train["hazard_patches_at_seen_position"]
 
 
 def test_hazard_concentration(tiny_index):
