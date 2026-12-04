@@ -255,6 +255,39 @@ def window_folds(n_windows: int = 40, n_folds: int = 5, seed: int = 42) -> dict[
     return {w: i // per_fold for i, w in enumerate(order)}
 
 
+def fold_ids(index: pd.DataFrame, n_folds: int = 5) -> np.ndarray:
+    """Cross-validation fold of every index row; -1 for rows outside train and val.
+
+    Whole time windows go to one fold (``window_folds``). With the default split
+    settings fold 0 is exactly the validation split.
+    """
+    in_cv = index["split"].isin(["train", "val"]).to_numpy()
+    window = index["window"].to_numpy(dtype=np.int64)
+    present = np.unique(window[in_cv])
+    if not len(present):
+        raise ValueError("the index has no train or val rows to cross-validate on")
+    if not np.array_equal(present, np.arange(len(present))):
+        raise ValueError(f"expected time windows 0..{len(present) - 1} in the train/val rows, got {present.tolist()}")
+    fold_of_window = window_folds(len(present), n_folds)
+    lookup = np.array([fold_of_window[w] for w in range(len(present))], dtype=np.int64)
+    fold = np.full(len(index), -1, dtype=np.int64)
+    fold[in_cv] = lookup[window[in_cv]]
+    return fold
+
+
+def bootstrap_groups(rows: pd.DataFrame) -> np.ndarray:
+    """Cluster id of each row for a bootstrap: its time window, or its image where it has none.
+
+    The split and the folds were formed by drawing whole time windows, so the
+    window is the unit that was sampled. Resampling anything smaller (rover
+    stops, images, patches) gives intervals that are several times too narrow.
+    Test rows have no window and fall back to the image (negative ids).
+    """
+    window = rows["window"].to_numpy(dtype=np.int64)
+    codes = pd.factorize(rows["image_id"])[0]
+    return np.where(window >= 0, window, -1 - codes)
+
+
 def at_seen_position(rows: pd.DataFrame, seen_rows: pd.DataFrame) -> np.ndarray:
     """True for ``rows`` taken at a rover position that also occurs in ``seen_rows``.
 

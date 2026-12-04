@@ -280,3 +280,29 @@ def test_expert_test_rows_pool_only_mer_hazard(tiny_index):
     assert len(mer) == counts["test_mer"]["hazard"] > 0 and set(mer["label"]) == {2}
     assert set(pooled.loc[pooled["mission"] == "msl", "split"]) == {"test"}
     assert len(pi.expert_test_rows(index, pool_mer_hazard=False)) == counts["test"]["patches"]
+
+
+def test_bootstrap_groups_are_windows_and_fall_back_to_images(tiny_index):
+    index = tiny_index[0]
+    groups = pi.bootstrap_groups(index)
+    in_cv = index["split"].isin(["train", "val"]).to_numpy()
+    assert (groups[in_cv] == index["window"].to_numpy()[in_cv]).all() and (groups[~in_cv] < 0).all()
+    test_rows = index[~in_cv]
+    by_image = pd.Series(groups[~in_cv]).groupby(test_rows["image_id"].to_numpy()).nunique()
+    assert (by_image == 1).all() and len(np.unique(groups[~in_cv])) == test_rows["image_id"].nunique()
+
+
+def test_fold_ids_follow_the_windows(tiny_index):
+    index = tiny_index[0]
+    fold = pi.fold_ids(index, 5)
+    in_cv = index["split"].isin(["train", "val"]).to_numpy()
+    assert ((fold >= 0) == in_cv).all() and set(fold[in_cv]) == set(range(5))
+    assert ((fold == 0) == (index["split"] == "val").to_numpy()).all()  # fold 0 is the validation split
+    by_window = pd.Series(fold[in_cv]).groupby(index["window"].to_numpy()[in_cv]).nunique()
+    assert (by_window == 1).all()  # a window is never split across folds
+    with pytest.raises(ValueError, match="no train or val rows"):
+        pi.fold_ids(index[~in_cv])
+    with pytest.raises(ValueError, match="time windows"):
+        pi.fold_ids(index[index["window"] != 4])
+    with pytest.raises(ValueError, match="divide"):
+        pi.fold_ids(index, 3)  # 10 windows
