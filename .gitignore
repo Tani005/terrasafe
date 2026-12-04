@@ -223,3 +223,6 @@ __marimo__/
 ai4mars_data/
 *.zip
 .ipynb_checkpoints/
+
+# TerraSafe: large derived arrays (features, pixel tiles) are rebuilt locally
+artifacts/cache/
