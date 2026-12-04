@@ -72,7 +72,7 @@ python scripts/fetch_msl_ncam.py     # 5.6 GB: Curiosity Navcam labels, the imag
 python -m pytest tests -q            # tests use a synthetic mini-dataset, no download needed
 ```
 
-`fetch_msl_ncam.py` reads the table of contents of the 16.2 GB Zenodo archive and downloads only the byte ranges that hold the files we use. Every file is checked against the CRC stored in the archive, and a second run resumes. `--what labels` fetches the label masks alone (about 120 MB on disk). Data lands in `ai4mars_data/` (gitignored).
+`fetch_msl_ncam.py` reads the table of contents of the 16.2 GB Zenodo archive and downloads only the byte ranges that hold the files we use: about 6.0 GB transferred for 5.6 GB on disk. Every file is checked against the CRC stored in the archive, a second run resumes where the first stopped, and `--verify` re-checks the files already on disk. `--what labels` fetches the label masks alone (86 MB to download, 116 MB on disk); that is enough to rebuild the patch dataset and run the audit, and only features, pixels and the patch gallery need the images. Data lands in `ai4mars_data/` (gitignored). To keep it somewhere else, set `TERRASAFE_DATA` or pass `--dest`; the other scripts look in the same place.
 
 ## Status: Week 1 (continued): saved patch dataset
 
