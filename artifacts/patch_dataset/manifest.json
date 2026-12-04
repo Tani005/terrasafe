@@ -48,5 +48,9 @@
       "hazard": 37
     }
   },
-  "fingerprint": "fe5e9a7cd9f82cfe"
+  "fingerprint": "fe5e9a7cd9f82cfe",
+  "checksums": {
+    "index": "37062dcc3d8fae04",
+    "images": "61cf36e55545d876"
+  }
 }
