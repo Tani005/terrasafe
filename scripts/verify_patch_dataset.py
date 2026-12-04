@@ -73,6 +73,8 @@ def main(argv=None) -> int:
         rebuilt, _, rebuilt_manifest = build_index(args.data, test_variant=variant, include_mer=include_mer, **params)
         ok &= check("rebuild gives the same fingerprint", rebuilt_manifest["fingerprint"] == manifest["fingerprint"],
                     rebuilt_manifest["fingerprint"])
+        ok &= check("rebuild gives the same tables, every column",
+                    rebuilt_manifest["checksums"] == manifest.get("checksums"), str(rebuilt_manifest["checksums"]))
 
     if args.against_reference:
         params = manifest["params"]

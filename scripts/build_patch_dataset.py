@@ -35,6 +35,8 @@ def main(argv=None) -> int:
     parser.add_argument("--test-variant", default=DEFAULT_TEST_VARIANT, help="expert label merge to use for the test sets")
     parser.add_argument("--no-mer", action="store_true", help="leave out the Spirit/Opportunity expert test set")
     parser.add_argument("--hazard-threshold", type=float, default=DEFAULT_HAZARD_THRESHOLD)
+    parser.add_argument("--patch-size", type=int, default=128, help="side of a patch in pixels")
+    parser.add_argument("--stride", type=int, default=None, help="step between patches (default: the patch size)")
     parser.add_argument("--jobs", type=int, default=None, help="worker processes (default: up to 8)")
     args = parser.parse_args(argv)
 
@@ -44,6 +46,8 @@ def main(argv=None) -> int:
         test_variant=args.test_variant,
         include_mer=not args.no_mer,
         hazard_threshold=args.hazard_threshold,
+        patch_size=args.patch_size,
+        stride=args.stride,
         n_jobs=args.jobs,
     )
     out = save_index(index, images, manifest, args.out)

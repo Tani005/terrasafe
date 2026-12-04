@@ -25,6 +25,7 @@ import json
 import os
 import random
 import re
+import warnings
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -109,7 +110,8 @@ def find_ncam_root(data_root=None) -> Path:
     if root.is_dir():
         candidates += sorted(p / "msl" / "ncam" for p in root.iterdir() if p.is_dir())
     for c in candidates:
-        if (c / "labels" / "train").is_dir():
+        # Curiosity Navcam masks are named N<eye><computer>_...; mer/ also has a labels/train folder.
+        if next(c.glob("labels/train/N[LR][AB]_*.png"), None) is not None:
             return c
     raise FileNotFoundError(
         f"no msl/ncam/labels/train folder under {root}. Fetch the data with "
@@ -165,7 +167,7 @@ def _index_one(args):
     rows, cols, counts = patch_counts(mask, patch_size, stride)
     # Same test as the reference: drop when labeled / area < min_labeled_frac.
     keep = counts.sum(axis=1) / (patch_size * patch_size) >= min_labeled_frac
-    return rows[keep].astype(np.int16), cols[keep].astype(np.int16), counts[keep]
+    return rows[keep].astype(np.int32), cols[keep].astype(np.int32), counts[keep]
 
 
 def index_label_files(
@@ -199,8 +201,8 @@ def index_label_files(
     frame = pd.DataFrame(
         {
             "label_file": np.repeat(np.asarray(files, dtype=object), n_per_file),
-            "row": np.concatenate([r for r, _, _ in out]) if out else np.zeros(0, np.int16),
-            "col": np.concatenate([c for _, c, _ in out]) if out else np.zeros(0, np.int16),
+            "row": np.concatenate([r for r, _, _ in out]) if out else np.zeros(0, np.int32),
+            "col": np.concatenate([c for _, c, _ in out]) if out else np.zeros(0, np.int32),
         }
     )
     for k, name in enumerate(COUNT_COLUMNS):
@@ -276,7 +278,7 @@ def build_index(
     test_variant: str = DEFAULT_TEST_VARIANT,
     include_mer: bool = True,
     patch_size: int = 128,
-    stride: int = 128,
+    stride: int | None = None,
     min_labeled_frac: float = 0.5,
     hazard_threshold: float = DEFAULT_HAZARD_THRESHOLD,
     n_windows: int = 40,
@@ -294,8 +296,10 @@ def build_index(
 
     The train/val assignment comes from ``sol_split.sol_aware_split``. With
     ``include_mer`` the Spirit/Opportunity expert test set (same merge variant)
-    is added as split ``test_mer``.
+    is added as split ``test_mer``. ``stride`` defaults to ``patch_size``
+    (non-overlapping patches).
     """
+    stride = patch_size if stride is None else stride
     ncam = find_ncam_root(data_root)
     train_dir = ncam / "labels" / "train"
     test_dir = ncam / "labels" / "test" / test_variant
@@ -311,14 +315,29 @@ def build_index(
     windows = assign_windows(train_files + val_files, n_windows)
     val_windows = set(validation_windows(n_windows, val_fraction, seed))
     if {f for f, w in windows.items() if w in val_windows} != set(val_files):
-        raise RuntimeError(
-            "window assignment disagrees with sol_split.sol_aware_split; "
-            "the two modules have drifted apart"
-        )
+        by_clock: dict[int, set[int]] = {}
+        for f, w in windows.items():
+            by_clock.setdefault(parse_msl_name(f)["sclk"], set()).add(w)
+        if any(len(ws) > 1 for ws in by_clock.values()):
+            raise RuntimeError(
+                f"with n_windows={n_windows} a window boundary falls between two images that share a "
+                "spacecraft clock value (a left/right stereo pair). sol_split orders such images by "
+                "directory listing, so its split is not reproducible for this setting; choose another n_windows"
+            )
+        raise RuntimeError("window assignment disagrees with sol_split.sol_aware_split; the two modules have drifted apart")
 
     sources = [("train", train_files, train_dir), ("val", val_files, train_dir), ("test", test_files, test_dir)]
     if include_mer:
         sources.append(("test_mer", [f for f in os.listdir(mer_dir) if f.endswith(".png")], mer_dir))
+
+    split_of = {**dict.fromkeys(train_files, "train"), **dict.fromkeys(val_files, "val")}
+    by_clock: dict[int, set[str]] = {}
+    for f, split in split_of.items():
+        by_clock.setdefault(parse_msl_name(f)["sclk"], set()).add(split)
+    n_split_pairs = sum(len(splits) > 1 for splits in by_clock.values())
+    if n_split_pairs:
+        warnings.warn(f"{n_split_pairs} left/right stereo pair(s) are split between train and validation "
+                      f"with n_windows={n_windows}", stacklevel=2)
 
     parts, image_rows = [], []
     for split, files, label_dir in sources:
@@ -359,7 +378,7 @@ def build_index(
     index["split"] = pd.Categorical(index["split"], categories=SPLITS, ordered=True)
     index = index.sort_values(["split", "image_id", "row", "col"], kind="stable").reset_index(drop=True)
     index.insert(0, "patch_id", np.arange(len(index), dtype=np.int32))
-    index = index.astype({"window": np.int8, "sclk": np.int64, "site": np.int16, "drive": np.int16})
+    index = index.astype({"window": np.int16, "sclk": np.int64, "site": np.int16, "drive": np.int16})
     index = index[
         ["patch_id", "split", "mission", "image_id", "label_file", "row", "col", *COUNT_COLUMNS,
          "label", "window", "sclk", "eye", "site", "drive"]
@@ -401,6 +420,7 @@ def build_index(
         },
         "counts": split_counts(index, images),
         "fingerprint": fingerprint(index),
+        "checksums": {"index": table_checksum(index), "images": table_checksum(images)},
     }
     return index, images, manifest
 
@@ -431,6 +451,24 @@ def fingerprint(index: pd.DataFrame) -> str:
     return h.hexdigest()[:16]
 
 
+def table_checksum(frame: pd.DataFrame) -> str:
+    """Short hash of every column of a table, names included.
+
+    ``fingerprint`` identifies the patches and their labels; this also covers the
+    columns derived from file names (window, rover position, image id), which the
+    cross-validation folds, the strict subsets and the pixel lookup depend on.
+    """
+    h = hashlib.sha256()
+    for column in frame.columns:
+        values = frame[column]
+        h.update(column.encode())
+        if values.dtype.kind in "iub":
+            h.update(np.ascontiguousarray(values.to_numpy(dtype=np.int64)).tobytes())
+        else:
+            h.update("\n".join(values.astype(str)).encode())
+    return h.hexdigest()[:16]
+
+
 def save_index(index: pd.DataFrame, images: pd.DataFrame, manifest: dict, out_dir) -> Path:
     """Write the index, the image table and the manifest to ``out_dir``."""
     out = Path(out_dir)
@@ -455,6 +493,9 @@ def load_index(artifact_dir="artifacts/patch_dataset", split: str | None = None)
     manifest = json.loads((src / MANIFEST_FILE).read_text())
     if fingerprint(index) != manifest["fingerprint"]:
         raise ValueError(f"{src / INDEX_FILE} does not match the fingerprint in its manifest")
+    for name, table in (("index", index), ("images", images)):
+        if "checksums" in manifest and table_checksum(table) != manifest["checksums"][name]:
+            raise ValueError(f"the saved {name} table in {src} does not match the checksum in its manifest")
     if split is not None:
         if split not in SPLITS:
             raise ValueError(f"split must be one of {SPLITS}, got {split!r}")

@@ -93,6 +93,9 @@ def tiny_data(tmp_path_factory) -> TinyData:
     for i in range(4):
         stem = f"1n1296978{i:02d}eff0338p1931l0m1"
         write_pair(rng, data.mer_dir, root / "mer" / "images" / "test", f"{stem}_16165_T0_merged", stem)
+    # As in the real archive: mer/labels/train exists but holds only a note.
+    (root / "mer" / "labels" / "train").mkdir(parents=True)
+    (root / "mer" / "labels" / "train" / "NOTE.txt").write_text("merged training labels are not part of this subset\n")
     return data
 
 

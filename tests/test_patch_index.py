@@ -98,7 +98,7 @@ def test_find_ncam_root_accepts_several_starting_points(tiny_data, monkeypatch):
     monkeypatch.setenv("TERRASAFE_DATA", str(tiny_data.root))
     assert pi.find_ncam_root() == expected
     with pytest.raises(FileNotFoundError):
-        pi.find_ncam_root(tiny_data.root / "mer")
+        pi.find_ncam_root(tiny_data.root / "mer")  # has labels/train, but no Curiosity masks in it
 
 
 def test_windows_follow_sol_split_and_ignore_listing_order(tiny_data):
@@ -194,13 +194,70 @@ def test_save_load_roundtrip(tiny_index, tiny_artifacts):
         pi.load_index(tiny_artifacts, split="holdout")
 
 
-def test_load_detects_a_modified_index(tiny_index, tmp_path):
+@pytest.mark.parametrize("column", ["n_soil", "label", "row", "window", "site", "drive", "sclk", "patch_id",
+                                    "image_id", "mission", "eye", "split"])
+def test_load_detects_a_modified_index(tiny_index, tmp_path, column):
     index, images, manifest = tiny_index
     tampered = index.copy()
-    tampered.loc[0, "n_soil"] += 1
+    tampered["split"] = tampered["split"].astype(str)
+    value = tampered.loc[0, column]
+    tampered.loc[0, column] = {"image_id": "other", "mission": "mer", "eye": "R", "split": "val"}.get(column, value) \
+        if isinstance(value, str) else value + 1
+    assert tampered.loc[0, column] != value
     pi.save_index(tampered, images, manifest, tmp_path)
-    with pytest.raises(ValueError, match="fingerprint"):
+    with pytest.raises(ValueError, match="fingerprint|checksum"):
         pi.load_index(tmp_path)
+
+
+def test_load_detects_a_modified_image_table_and_reads_old_manifests(tiny_index, tmp_path):
+    index, images, manifest = tiny_index
+    moved = images.copy()
+    moved.loc[0, "window"] += 1
+    pi.save_index(index, moved, manifest, tmp_path / "tampered")
+    with pytest.raises(ValueError, match="images table"):
+        pi.load_index(tmp_path / "tampered")
+    older = {k: v for k, v in manifest.items() if k != "checksums"}  # written before checksums existed
+    pi.save_index(index, images, older, tmp_path / "older")
+    assert len(pi.load_index(tmp_path / "older")[0]) == len(index)
+
+
+def test_stride_defaults_to_the_patch_size(tiny_data):
+    index, _, manifest = pi.build_index(tiny_data.root, patch_size=16, n_windows=10, n_jobs=1)
+    assert manifest["params"]["stride"] == 16
+    assert set(index["row"]) <= set(range(0, 96, 16)) and index["row"].max() == 80
+    assert index["window"].dtype == np.int16 and index["row"].dtype == np.int32
+
+
+def test_stereo_pair_on_a_window_boundary(tiny_data, monkeypatch, recwarn):
+    """With 45 or more windows the fixture's stereo pair straddles a boundary.
+
+    sol_split then orders the pair by directory listing. Listed left-eye first it
+    agrees with assign_windows, and a pair that lands in two splits is reported;
+    listed right-eye first the two disagree and build_index says why.
+    """
+    import sol_split
+
+    names = sorted(f for f in os.listdir(tiny_data.train_dir) if f.endswith(".png"))
+    real_listdir, train_dir = os.listdir, str(tiny_data.train_dir)
+
+    def build_with(listing, n_windows):
+        monkeypatch.setattr(sol_split.os, "listdir",
+                            lambda path: listing if str(path) == train_dir else real_listdir(path))
+        return pi.build_index(tiny_data.root, n_windows=n_windows, patch_size=32, n_jobs=1, include_mer=False)
+
+    split_pairs, errors = 0, []
+    for n_windows in range(45, 61):
+        _, images, _ = build_with(names, n_windows)  # left eye listed first: never an error
+        pair = images[(images["split"] != "test") & (images["sclk"] == 400_030_000)]
+        assert pair["window"].nunique() == 2
+        split_pairs += pair["split"].nunique() == 2
+        try:
+            build_with(names[::-1], n_windows)
+        except RuntimeError as error:
+            errors.append(str(error))
+    assert split_pairs > 0 and len(errors) == split_pairs  # the listing only matters when the pair is split
+    assert all("stereo pair" in message for message in errors)
+    assert sum("stereo pair" in str(w.message) for w in recwarn.list) >= split_pairs
 
 
 def test_at_seen_position(tiny_index):
