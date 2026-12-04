@@ -1,0 +1,33 @@
+{
+  "val_vs_train": {
+    "held_out": "val",
+    "seen": [
+      "train"
+    ],
+    "images": 3212,
+    "images_at_seen_position": 92,
+    "patches": 123112,
+    "patches_at_seen_position": 3269,
+    "hazard_patches": 693,
+    "hazard_patches_at_seen_position": 8,
+    "images_within_10_minutes": 41,
+    "images_within_1_hour": 58,
+    "images_within_1_sol": 115
+  },
+  "test_vs_train_and_val": {
+    "held_out": "test",
+    "seen": [
+      "train",
+      "val"
+    ],
+    "images": 322,
+    "images_at_seen_position": 171,
+    "patches": 7162,
+    "patches_at_seen_position": 3671,
+    "hazard_patches": 7,
+    "hazard_patches_at_seen_position": 7,
+    "images_within_10_minutes": 0,
+    "images_within_1_hour": 0,
+    "images_within_1_sol": 195
+  }
+}
