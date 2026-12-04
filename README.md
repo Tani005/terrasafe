@@ -64,8 +64,61 @@ Ran patch extraction on the sol-aware split. Confirmed zero image overlap betwee
 - Validation: Safe 55,872 / Caution 66,547 / Hazard 693
 
 
+## Setup
+
+```bash
+pip install -r requirements.txt
+python scripts/fetch_msl_ncam.py     # 5.6 GB: Curiosity Navcam labels, the images that have a label, MER test set
+python -m pytest tests -q            # tests use a synthetic mini-dataset, no download needed
+```
+
+`fetch_msl_ncam.py` reads the table of contents of the 16.2 GB Zenodo archive and downloads only the byte ranges that hold the files we use. Every file is checked against the CRC stored in the archive, and a second run resumes. `--what labels` fetches the label masks alone (90 MB). Data lands in `ai4mars_data/` (gitignored).
+
+## Status: Week 1 (continued): saved patch dataset
+
+The output of patch extraction and of the sol-aware split is saved in `artifacts/patch_dataset/` (5.6 MB, in git), so no session has to run extraction again.
+
+- `patch_index.parquet`: one row per kept patch (601,829 rows). Image, row and column of the patch, labeled-pixel counts for the four terrain classes, tier label, split (`train` / `val` / `test` / `test_mer`), time window, spacecraft clock and rover position (site, drive).
+- `images.csv`: one row per label image (16,590), including the 163 training masks that are entirely unlabeled.
+- `manifest.json`: parameters, per-split counts and a fingerprint of the content.
+
+```python
+import sys; sys.path.insert(0, "src")
+from patch_index import load_index, relabel, expert_test_rows
+
+index, images, manifest = load_index("artifacts/patch_dataset")   # well under a second
+train = index[index.split == "train"]
+y_at_30 = relabel(index, 0.30)        # tier labels under a 30% hazard rule
+```
+
+Checked against `src/patch_extraction.py` patch for patch with `python scripts/verify_patch_dataset.py --against-reference`: 0 differences in all four splits, and every count in this README reproduces. Rebuilding takes about 20 seconds (`python scripts/build_patch_dataset.py`).
+
+Two things the table makes cheap:
+
+- **Hazard-rule variants.** The index keeps pixel counts per class, and the set of kept patches does not depend on the hazard rule, so the 10% and 30% variants are a relabel of the table. Hazard patches at 10 / 20 / 30%: train 6,417 / 5,778 / 5,295, validation 809 / 693 / 597.
+- **MER pooling.** The MER expert test set is indexed as split `test_mer` (3,458 patches, 37 hazard, matching the count above). `expert_test_rows(index)` returns the Curiosity test patches plus the MER hazard patches.
+
+### Data audit
+
+`python scripts/audit_dataset.py` writes the tables in `results/audit/`. What it found:
+
+- **Split boundaries.** No image is in both train and validation, and no left/right stereo pair is separated. The 40 windows are cut by image count, though, not at gaps in time: all 10 boundaries between a training and a validation window fall inside an imaging sequence (images 24 s to 24 min apart), and at 8 of them the rover had not moved. 92 of 3,212 validation images (2.9%; 3,269 patches, 8 of them hazard) were taken at a rover stop that also supplied training images. The split is unchanged; validation results are reported on all patches and on a strict subset without those images (`patch_index.at_seen_position`).
+- **Hazard over time.** Hazard patches per window range from 0 to 780, and 4 windows have none. The validation windows hold 693 of 6,471. `patch_index.window_folds` groups the same 40 windows into 5 folds, with fold 0 equal to the validation split, for cross-validation over all hazard patches.
+- **Expert test labels.** All 7 hazard test patches come from one image. The `min3` merge keeps 35% of pixels but only 20% of the big-rock pixels that `min1` has.
+
+  | Merge | Curiosity images with big rock | Curiosity hazard patches | MER hazard patches | Pooled |
+  |---|---|---|---|---|
+  | min3 (current) | 5 | 7 | 37 | 44 |
+  | min2 | 20 | 12 | 48 | 60 |
+  | min1 | 53 | 30 | 98 | 128 |
+
+  No option reaches 500. With 44 patches, a model that caught 90% of them would have a 95% interval of 79 to 96% even if the patches were independent. MER patches also come from other rovers and cameras, so recall on them measures transfer across missions and should be reported separately from Curiosity.
+- **Test and training scenes.** 171 of the 322 test images were taken at a rover stop that also has training images. That is how AI4Mars sampled its test set.
+- **Labelling rule.** 1 patch of 591,209 has an exact tie between classes, and for 10 a majority over tiers instead of terrain classes would differ.
+
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
-- [ ] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class (approach decided, code not yet written)
+- [x] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class: indexed as split `test_mer`, pooled by `expert_test_rows` (final evaluation still to run, once)
+- [x] Save finalized patch dataset and metadata, with reusable loading: `artifacts/patch_dataset/`, `patch_index.load_index`
 - [x] Implement sol-based train/validation split — done, verified leak-free
 - [ ] Begin Week 2 (handcrafted features, Logistic Regression, Random Forest)
