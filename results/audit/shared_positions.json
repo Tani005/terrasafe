@@ -14,6 +14,21 @@
     "images_within_1_hour": 58,
     "images_within_1_sol": 115
   },
+  "test_vs_train": {
+    "held_out": "test",
+    "seen": [
+      "train"
+    ],
+    "images": 322,
+    "images_at_seen_position": 137,
+    "patches": 7162,
+    "patches_at_seen_position": 2804,
+    "hazard_patches": 7,
+    "hazard_patches_at_seen_position": 0,
+    "images_within_10_minutes": 0,
+    "images_within_1_hour": 0,
+    "images_within_1_sol": 153
+  },
   "test_vs_train_and_val": {
     "held_out": "test",
     "seen": [

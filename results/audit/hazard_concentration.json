@@ -1,0 +1,23 @@
+{
+  "train_and_val": {
+    "hazard_patches": 6471,
+    "images_with_hazard": 1238,
+    "stops_with_hazard": 395,
+    "stops": 1493,
+    "hazard_patches_in_top_10_stops": 1404,
+    "windows_with_hazard": 36
+  },
+  "val": {
+    "hazard_patches": 693,
+    "images_with_hazard": 183,
+    "stops_with_hazard": 78,
+    "stops": 310,
+    "hazard_patches_in_top_10_stops": 341,
+    "windows_with_hazard": 8
+  },
+  "random_validation_draws": {
+    "draws": 20000,
+    "median_hazard_patches": 1258.0,
+    "share_of_draws_with_at_most_the_actual_count": 0.0717
+  }
+}

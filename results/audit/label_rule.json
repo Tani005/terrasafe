@@ -1,5 +1,10 @@
 {
   "patches": 591209,
+  "reference_hazard_rule": 0.2,
+  "hazard_patches": 6471,
+  "hazard_patches_by_plain_majority_vote": 4994,
+  "hazard_patches_added_by_the_rule": 1477,
+  "patches_with_big_rock_below_the_rule": 2989,
   "plurality_ties": 1,
   "non_hazard_patches_where_tier_majority_differs": 10,
   "patches_without_big_rock": 581749,
