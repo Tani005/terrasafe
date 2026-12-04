@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "dataset": {
+    "name": "AI4Mars",
+    "version": "0.6",
+    "doi": "10.5281/zenodo.15995036",
+    "subset": "msl/ncam",
+    "train_labels": "msl/ncam/labels/train",
+    "test_labels": "msl/ncam/labels/test/masked-gold-min3-100agree",
+    "mer_test_labels": "mer/labels/test/masked-gold-min3-100agree"
+  },
+  "params": {
+    "patch_size": 128,
+    "stride": 128,
+    "min_labeled_frac": 0.5,
+    "hazard_threshold": 0.2,
+    "n_windows": 40,
+    "val_fraction": 0.2,
+    "seed": 42
+  },
+  "counts": {
+    "train": {
+      "patches": 468097,
+      "images": 12852,
+      "safe": 162496,
+      "caution": 299823,
+      "hazard": 5778
+    },
+    "val": {
+      "patches": 123112,
+      "images": 3212,
+      "safe": 55872,
+      "caution": 66547,
+      "hazard": 693
+    },
+    "test": {
+      "patches": 7162,
+      "images": 322,
+      "safe": 3770,
+      "caution": 3385,
+      "hazard": 7
+    },
+    "test_mer": {
+      "patches": 3458,
+      "images": 204,
+      "safe": 1473,
+      "caution": 1948,
+      "hazard": 37
+    }
+  },
+  "fingerprint": "fe5e9a7cd9f82cfe"
+}
