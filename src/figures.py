@@ -228,6 +228,7 @@ class _Series(NamedTuple):
     color: str
     marker: str
     label: str
+    filled: bool = True  # False: an open marker, for a variant drawn next to its model
 
 
 def _model_family(name: str) -> str | None:
@@ -260,15 +261,38 @@ def _series_styles(names) -> dict[str, _Series]:
     return styles
 
 
-def _variant_styles(names) -> dict[str, _Series]:
-    """Styles for a figure that shows variants of the same model side by side.
+def _variant_order(names) -> list:
+    """``names`` with each model followed by its variants: families in their fixed order, then everything else.
 
-    Unlike ``_series_styles``, every variant keeps the color of its model family
-    and is told apart by its marker, so "which model" stays readable from the
-    color and "which variant" from the shape.
+    Within a family the model itself comes first, then the variants that have a
+    label of their own in the order of ``MODEL_VARIANT_LABELS``, then the rest
+    by name. The order of the input does not matter, so a figure looks the same
+    whichever model was measured last.
     """
-    styles, seen, extras = {}, {}, iter(_EXTRA_STYLES)
-    for name in names:
+    families, known = list(MODEL_COLORS), list(MODEL_VARIANT_LABELS)
+
+    def key(item):
+        position, name = item
+        lower, family = str(name).lower(), _model_family(name)
+        if family is None:
+            return len(families), 0, position, ""
+        rank = 0 if lower == family else 1 + known.index(lower) if lower in known else 1 + len(known)
+        return families.index(family), rank, 0, lower
+
+    return [name for _, name in sorted(enumerate(names), key=key)]
+
+
+def _variant_styles(names) -> dict[str, _Series]:
+    """Styles for a figure that shows variants of the same model side by side, in ``_variant_order``.
+
+    Unlike ``_series_styles``, every variant keeps the color of its model family.
+    The model itself has the family's filled marker; each variant has an open
+    marker of another shape. So "which model" reads from the color, "which
+    variant" from the shape, and a variant that lands on top of its model does
+    not hide it.
+    """
+    styles, variants, extras = {}, {}, iter(_EXTRA_STYLES)
+    for name in _variant_order(list(names)):
         key, family = str(name).lower(), _model_family(name)
         label = MODEL_LABELS.get(key) or MODEL_VARIANT_LABELS.get(key) or str(name)
         if family is None:
@@ -276,19 +300,22 @@ def _variant_styles(names) -> dict[str, _Series]:
                 color, marker = next(extras)
             except StopIteration:
                 raise ValueError("too many series outside the three model families to tell apart") from None
+            styles[name] = _Series(color, marker, label)
+        elif key == family:
+            styles[name] = _Series(MODEL_COLORS[family], MODEL_MARKERS[family], label)
         else:
-            position = seen.get(family, 0)
-            seen[family] = position + 1
-            if position > len(_VARIANT_MARKERS):
+            position = variants.get(family, 0)
+            variants[family] = position + 1
+            if position >= len(_VARIANT_MARKERS):
                 raise ValueError(f"too many variants of {MODEL_LABELS[family]} to tell apart in one figure")
-            color = MODEL_COLORS[family]
-            marker = MODEL_MARKERS[family] if position == 0 else _VARIANT_MARKERS[position - 1]
-        styles[name] = _Series(color, marker, label)
+            styles[name] = _Series(MODEL_COLORS[family], _VARIANT_MARKERS[position], label, filled=False)
     return styles
 
 
 def _handle(series: _Series, line: bool = True) -> Line2D:
-    return Line2D([], [], color=series.color, marker=series.marker, linestyle="-" if line else "none", label=series.label)
+    open_marker = {} if series.filled else dict(markerfacecolor=SURFACE, markeredgecolor=series.color, markeredgewidth=1.2)
+    return Line2D([], [], color=series.color, marker=series.marker, linestyle="-" if line else "none",
+                  label=series.label, **open_marker)
 
 
 def _label_above(ax, text: str, x: float, align: str = "right") -> None:
@@ -484,12 +511,14 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
     """Hazard precision-recall curve of each model; ``evals`` maps a model name to its ``metrics.evaluate`` dict.
 
     The marker on each curve is the operating point tuned to ``target_recall``
-    on these same data. The dashed lines are the target recall and the hazard
-    prevalence, which is the precision of flagging patches at random. Precision
-    is on a log axis: hazard is so rare that at a high target recall every
-    model's precision is a few percent, and on a linear axis those operating
-    points would sit on top of each other and on the baseline. A model whose
-    evaluation holds no hazard patch has no curve and is left out.
+    on these same data. All markers share that recall, and the precisions can
+    coincide too, so the markers are open and shrink from one model to the next:
+    coinciding points show as nested outlines. The dashed lines are the target
+    recall and the hazard prevalence, which is the precision of flagging patches
+    at random. Precision is on a log axis: hazard is so rare that most of each
+    curve lies within a few percent of the baseline, where a linear axis would
+    show nothing. A model whose evaluation holds no hazard patch has no curve
+    and is left out.
     """
     if not evals:
         raise ValueError("evals is empty")
@@ -500,13 +529,15 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
         raise ValueError("no evaluation holds a hazard patch, so there is no curve to draw")
     fig, ax = _figure(SINGLE_COLUMN, 2.75 + 0.14 * len(series))
     handles, prevalence = [], []
-    for style, curve, point in series:
+    for k, (style, curve, point) in enumerate(series):
         precision = np.array(curve["precision"], dtype=float)
         precision[precision <= 0] = np.nan  # zero has no place on a log axis; it can only occur before the first hit
         ax.plot(curve["recall"], precision, color=style.color, zorder=3, clip_on=False)
         ax.plot(_num(point["recall"]), _num(point["precision"]), linestyle="none", marker=style.marker,
-                color=style.color, zorder=4, clip_on=False)
-        handles.append(_handle(style._replace(label=f"{style.label} (AUPRC {_num(curve['auprc']):.2f})")))
+                color=style.color, markerfacecolor="none", markeredgecolor=style.color, markeredgewidth=1.3,
+                markersize=max(4.5, 9.5 - 3.0 * k), zorder=4, clip_on=False)
+        handles.append(_handle(style._replace(label=f"{style.label} (AUPRC {_num(curve['auprc']):.2f})",
+                                              filled=False)))
         prevalence.append(_num(curve["prevalence"]))
     ax.axvline(target_recall, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
     _label_above(ax, f"target recall {target_recall:g}", target_recall)
@@ -559,8 +590,8 @@ def plot_threshold_sensitivity(results: list[dict]) -> Figure:
     # The three measures of the report's sensitivity table, none of which depends on a decision rule.
     panels = (
         ("AUPRC", lambda scored: _num(scored["hazard_curve"]["auprc"])),
-        ("Hazard recall at 10% flagged", recall_at_budget),
-        (f"Share flagged for {target:.0%} recall", lambda scored: _num(_tuned_point(scored, target)["alert_rate"])),
+        ("Recall at 10% flagged", recall_at_budget),
+        (f"Flagged for {target:.0%} recall", lambda scored: _num(_tuned_point(scored, target)["alert_rate"])),
     )
     lines, hazard = [], set()  # per model and panel: the values on the diagonal and along the reference row
     for result in results:
@@ -572,11 +603,13 @@ def plot_threshold_sensitivity(results: list[dict]) -> Figure:
 
     fig, axes = _figure(SINGLE_COLUMN, 3.5, 2, 2)
     x = np.arange(len(thresholds))
-    open_marks = dict(linewidth=0.8, markersize=5.5, markerfacecolor=SURFACE, markeredgewidth=1.0)
+    # The reference series mostly coincides with the matched one. Drawn as a larger open marker on top,
+    # it shows as a ring around the filled marker instead of disappearing behind it.
+    open_marks = dict(linewidth=0.8, markersize=9.5, markerfacecolor="none", markeredgewidth=0.9)
     for k, (ax, (title, _)) in enumerate(zip(axes.flat, panels)):
         for style, matched, fixed in lines:
             if with_reference:
-                ax.plot(x, fixed[k], color=style.color, marker=style.marker, markeredgecolor=style.color, zorder=2,
+                ax.plot(x, fixed[k], color=style.color, marker=style.marker, markeredgecolor=style.color, zorder=4,
                         clip_on=False, **open_marks)
             ax.plot(x, matched[k], color=style.color, marker=style.marker, zorder=3, clip_on=False)
         ax.set_title(title, fontweight="normal")
@@ -678,7 +711,8 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
     of its fold, which was tuned to the target recall on the other folds. Recall
     is drawn only for windows with at least ``min_hazard`` hazard patches, where
     it means something; the flagged share is drawn for every window. The lowest
-    recall of each model is labeled.
+    recall of each model is labeled, in one note per window when models share
+    their weakest window.
     """
     if not cv_results:
         raise ValueError("cv_results is empty")
@@ -687,7 +721,7 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
     n_windows = max(w["window"] for result in cv_results for w in result["windows"]) + 1
     fig, (recall_axis, share_axis) = _figure(DOUBLE_COLUMN, 3.4, 2, 1, sharex=True)
     offsets = (np.arange(len(cv_results)) - (len(cv_results) - 1) / 2) * 0.3
-    recalls, shares = [], []
+    recalls, shares, weakest = [], [], {}
     for result, offset in zip(cv_results, offsets):
         style = styles[result["name"]]
         marker = dict(linestyle="none", marker=style.marker, color=style.color, markersize=5.5, zorder=3, clip_on=False)
@@ -700,9 +734,14 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
         shares += [_num(w["flagged_share"]) for w in result["windows"]]
         if rich:
             worst = min(rich, key=lambda w: _num(w["recall"]))
-            recall_axis.annotate(f"window {worst['window']}: {_num(worst['recall']):.2f}",
-                                 xy=(worst["window"] + offset, _num(worst["recall"])), xytext=(6, -1),
-                                 textcoords="offset points", ha="left", va="center", fontsize=7, color=INK_SECONDARY)
+            weakest.setdefault(worst["window"], []).append((worst["window"] + offset, _num(worst["recall"])))
+    # One note per weakest window, at its lowest marker, with the models' values in legend order:
+    # separate notes for models that share a window would print over each other when the values are close.
+    for window, points in weakest.items():
+        x, y = min(points, key=lambda point: point[1])
+        recall_axis.annotate(f"window {window}: " + " / ".join(f"{value:.2f}" for _, value in points),
+                             xy=(max(px for px, _ in points), y), xytext=(6, -1), textcoords="offset points",
+                             ha="left", va="center", fontsize=7, color=INK_SECONDARY)
     recall_axis.axhline(target, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
     _label_above(recall_axis, f"dashed: the target recall, {target:g}", n_windows - 0.5)
     floor = _unit_floor(recalls + [target])
@@ -796,9 +835,13 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
     for ax, (column, label) in zip(axes, columns):
         for model, style in styles.items():
             mine = rows[rows["model"] == model]
-            # The surface-colored ring keeps overlapping points apart (variants of one model can share a size).
+            # Variants of one model can share its size and nearly its recall. They are open and lie underneath,
+            # so the model's filled marker stays visible inside the variant's outline.
+            look = (dict(markersize=6.0, markeredgecolor=SURFACE, markeredgewidth=0.8, zorder=4) if style.filled else
+                    dict(markersize=9.0, markerfacecolor="none", markeredgecolor=style.color, markeredgewidth=1.2,
+                         zorder=3))
             ax.plot(mine[column], mine["recall_at_10"], linestyle="none", marker=style.marker, color=style.color,
-                    markersize=7.5, markeredgecolor=SURFACE, markeredgewidth=0.9, zorder=3, clip_on=False)
+                    clip_on=False, **look)
         ax.set_xscale("log")
         ax.set_xlim(10.0 ** math.floor(math.log10(rows[column].min() / 2)),
                     10.0 ** math.ceil(math.log10(rows[column].max() * 2)))

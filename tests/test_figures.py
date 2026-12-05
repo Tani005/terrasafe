@@ -48,9 +48,44 @@ def from_disk(result, folder, name="result"):
     return metrics.load_json(metrics.save_json(result, Path(folder) / f"{name}.json"))
 
 
+def drawn_texts(fig):
+    """The text objects a figure actually draws: titles, axis and tick labels in view, notes and legends."""
+    for ax in fig.axes:
+        if not ax.get_visible():
+            continue
+        yield from ax.texts
+        if ax.get_legend() is not None:
+            yield from ax.get_legend().get_texts()
+        if not ax.axison:
+            continue
+        yield from (ax.title, ax._left_title, ax._right_title, ax.xaxis.label, ax.yaxis.label)
+        for axis in (ax.xaxis, ax.yaxis):
+            low, high = sorted(axis.get_view_interval())
+            yield from (tick.label1 for tick in axis.get_major_ticks() if low <= tick.get_loc() <= high)
+    for legend in fig.legends:
+        yield from legend.get_texts()
+    yield from fig.texts
+
+
+def text_outside_canvas(fig) -> list[str]:
+    """Texts of a figure that reach past the edge of its canvas, where they would be cut off in the saved file."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    width, height = fig.canvas.get_width_height()
+    outside = []
+    for text in drawn_texts(fig):
+        if not text.get_visible() or not text.get_text().strip():
+            continue
+        box = text.get_window_extent(renderer)
+        if box.x0 < -1 or box.y0 < -1 or box.x1 > width + 1 or box.y1 > height + 1:
+            outside.append(text.get_text())
+    return outside
+
+
 def saved(fig, tmp_path, name):
-    """Save through ``save_figure`` and check the two files and that the figure is closed."""
+    """Save through ``save_figure`` and check the two files, that no text is cut off and that the figure is closed."""
     assert isinstance(fig, Figure)
+    assert text_outside_canvas(fig) == []
     pdf, png = figures.save_figure(fig, tmp_path / name)
     assert (pdf.name, png.name) == (f"{name}.pdf", f"{name}.png")
     assert pdf.read_bytes().startswith(b"%PDF") and pdf.stat().st_size > 5_000
@@ -328,8 +363,7 @@ def test_hazard_pr_leaves_out_a_model_without_hazard_patches(evals, tmp_path):
 def test_threshold_sensitivity(sensitivity_results, tmp_path):
     fig = figures.plot_threshold_sensitivity(sensitivity_results)
     panels = [ax for ax in fig.axes if ax.axison]
-    assert [ax.get_title(loc="left") for ax in panels] == [
-        "AUPRC", "Hazard recall at 10% flagged", "Share flagged for 95% recall"]
+    assert [ax.get_title(loc="left") for ax in panels] == ["AUPRC", "Recall at 10% flagged", "Flagged for 95% recall"]
     grid = {(c["train_threshold"], c["eval_threshold"]): c["eval"] for c in sensitivity_results[1]["cells"]}
     for ax in panels:
         assert len(ax.lines) == 6  # per model: trained at the same threshold, and trained at the reference
@@ -482,6 +516,18 @@ def test_recall_vs_compute_shows_variants_in_their_model_color(tmp_path):
     assert points[5].get_color() not in (purple, green)  # a name outside the three families takes a spare color
     assert len({p.get_marker() for p in points[:3]}) == 3 and points[3].get_marker() != points[4].get_marker()
     assert points[0].get_marker() == figures.MODEL_MARKERS["logreg"] and points[3].get_marker() == figures.MODEL_MARKERS["rf"]
+    # a model is filled and on top; its variants are open outlines underneath, so a variant cannot hide its model
+    assert [p.get_markerfacecolor() == "none" for p in points[:5]] == [False, True, True, False, True]
+    assert points[0].get_zorder() > points[1].get_zorder() and points[3].get_zorder() > points[4].get_zorder()
+
+    # the order of the rows does not matter: timing one model again moves its row to the end of the file
+    shuffled = figures.plot_recall_vs_compute(rows.iloc[[2, 4, 5, 1, 3, 0]])
+    again = markers(shuffled.axes[0])
+    assert [(p.get_marker(), p.get_color(), p.get_xdata()[0]) for p in again] == [
+        (p.get_marker(), p.get_color(), p.get_xdata()[0]) for p in points]
+    assert [t.get_text() for t in shuffled.legends[0].get_texts()] == [t.get_text() for t in fig.legends[0].get_texts()]
+    drawn(shuffled)
+    figures.plt.close(shuffled)
     assert [t.get_text() for t in fig.legends[0].get_texts()] == [
         "Logistic regression", "\u2026 without gradient features", "\u2026 fast features only", "Random forest",
         "Compact forest", "ours"]
@@ -687,3 +733,31 @@ def test_cli_reports_a_broken_input_and_builds_the_rest(evals, recorded_saves, t
     assert recorded_saves == ["confusion_rf_split", "confusion_terrain_rf_split"]  # the figures after the failures
     assert "skip   fold_variability: no cross-validation results" in printed
     assert printed.splitlines()[-1].endswith("2 failed") and plt.get_fignums() == []
+
+
+def test_window_recall_writes_one_note_for_models_that_share_their_weakest_window(cv_results):
+    """Two notes at nearly the same height would print over each other; one note carries both values."""
+    import copy
+
+    shared = copy.deepcopy(cv_results[:2])
+    for result, low in zip(shared, (0.31, 0.33)):
+        for window in result["windows"]:
+            window["n_hazard"] = max(window["n_hazard"], 5)
+            window["recall"] = max(window["recall"] or 0.0, 0.5)
+        result["windows"][3]["recall"] = low
+    fig = figures.plot_window_recall(shared, min_hazard=2)
+    notes = [t.get_text() for t in fig.axes[0].texts if t.get_text().startswith("window")]
+    assert notes == [f"window {shared[0]['windows'][3]['window']}: 0.31 / 0.33"]
+    drawn(fig)
+    figures.plt.close(fig)
+
+
+def test_hazard_pr_draws_operating_points_that_cannot_hide_each_other(evals):
+    fig = figures.plot_hazard_pr(evals)
+    points = markers(fig.axes[0])
+    assert len(points) == len(evals) and all(p.get_markerfacecolor() == "none" for p in points)
+    assert [p.get_markeredgecolor() for p in points] == [p.get_color() for p in points]  # an outline in the model's color
+    sizes = [p.get_markersize() for p in points]
+    assert sizes == sorted(sizes, reverse=True) and len(set(sizes)) == len(sizes)  # nested outlines when they coincide
+    drawn(fig)
+    figures.plt.close(fig)
