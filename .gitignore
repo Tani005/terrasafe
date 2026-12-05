@@ -226,3 +226,6 @@ ai4mars_data/
 
 # TerraSafe: large derived arrays (features, pixel tiles) are rebuilt locally
 artifacts/cache/
+
+# macOS folder metadata
+.DS_Store
