@@ -3,7 +3,7 @@
 
     python scripts/compare_models.py rf rf-compact --out results/ablations
 
-Reads artifacts/cache/predictions/<name>__cv5.npz for both names (written by
+Reads results/predictions/<name>__cv5.npz for both names (written by
 scripts/train_classical.py --protocol cv) and scores both models on the same
 resampled time windows, so that what the two share cancels out of the
 difference. Saves <out>/<a>_vs_<b>__compare.json and prints one line:
@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     parser.add_argument("b", help="name of the second model's predictions")
     parser.add_argument("--protocol", default="cv5", help="protocol suffix of the prediction files")
     parser.add_argument("--artifacts", default="artifacts/patch_dataset", help="saved patch dataset")
-    parser.add_argument("--predictions", default="artifacts/cache/predictions", help="folder of the .npz files")
+    parser.add_argument("--predictions", default="results/predictions", help="folder of the .npz files")
     parser.add_argument("--hazard-threshold", type=float, default=DEFAULT_HAZARD_THRESHOLD)
     parser.add_argument("--n-boot", type=int, default=1000)
     parser.add_argument("--out", default="results/classical")

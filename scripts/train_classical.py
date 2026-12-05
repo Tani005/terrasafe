@@ -141,7 +141,7 @@ def main(argv=None) -> int:
                         help="replace an existing result file even if it was made with other settings")
     parser.add_argument("--feature-groups", nargs="+", default=None, metavar="GROUP",
                         help="use only these feature groups (histogram, moments, gradient, lbp, glcm)")
-    parser.add_argument("--predictions", default="artifacts/cache/predictions",
+    parser.add_argument("--predictions", default="results/predictions",
                         help="folder for the held-out predictions of a cross-validation run")
     parser.add_argument("--cap-per-image", type=int, default=None, metavar="N",
                         help="fit on every hazard patch plus at most N other patches per image")
