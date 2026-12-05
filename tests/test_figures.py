@@ -761,3 +761,41 @@ def test_hazard_pr_draws_operating_points_that_cannot_hide_each_other(evals):
     assert sizes == sorted(sizes, reverse=True) and len(set(sizes)) == len(sizes)  # nested outlines when they coincide
     drawn(fig)
     figures.plt.close(fig)
+
+
+def test_cli_keeps_going_past_inputs_it_cannot_use(evals, cv_results, sensitivity_results, recorded_saves,
+                                                   tmp_path, capsys):
+    results = tmp_path / "results"
+    metrics.save_json(cv_results[0], results / "classical" / "logreg__cv5.json")
+    metrics.save_json(cv_results[1], results / "classical" / "rf__cv5.json")
+    by_hand = {key: value for key, value in cv_results[2].items() if key not in ("folds", "windows", "transferred")}
+    metrics.save_json(by_hand, results / "cnn" / "cnn__cv5.json")           # a result without per-fold records
+    (results / "classical" / "cut_off__cv5.json").write_text('{"name": "rf", "protocol": "cv5", "eval": {')
+    metrics.save_json(sensitivity_results[0], results / "sensitivity" / "logreg__sensitivity.json")
+    metrics.save_json({**sensitivity_results[1], "name": "rf-quick"}, results / "sensitivity" / "rf-quick__sensitivity.json")
+    damaged = tmp_path / "patch_dataset"
+    damaged.mkdir()
+    (damaged / "manifest.json").write_text("{}")                             # a manifest without its index
+
+    status = load_script().main(["--artifacts", str(damaged), "--results", str(results), "--out", str(tmp_path / "figures")])
+    printed = capsys.readouterr().out
+    # the damaged dataset costs its own three figures and nothing else
+    failed = [line.split()[1].rstrip(":") for line in printed.splitlines() if line.startswith("FAILED")]
+    assert status == 1 and failed == ["class_balance", "split_timeline", "patch_gallery"]
+    assert "cannot load the patch dataset" in printed
+    assert recorded_saves == ["hazard_pr_cv5", "confusion_logreg_cv5", "confusion_rf_cv5", "confusion_cnn_cv5",
+                              "fold_variability_cv5", "window_recall_cv5", "threshold_sensitivity"]
+    notes = [line for line in printed.splitlines() if line.startswith("note")]
+    assert any("cut_off__cv5.json is not valid JSON" in note for note in notes)
+    assert any("cnn (cv5) has no per-fold results and is left out" in note for note in notes)
+
+
+def test_cli_leaves_tagged_sensitivity_grids_out_of_the_figure(sensitivity_results, tmp_path, monkeypatch, capsys):
+    results = tmp_path / "results"
+    metrics.save_json(sensitivity_results[0], results / "sensitivity" / "logreg__sensitivity.json")
+    metrics.save_json({**sensitivity_results[1], "name": "rf-quick"}, results / "sensitivity" / "rf-quick__sensitivity.json")
+    script = load_script()
+    _, grids = script.load_results(results)
+    assert [grid["name"] for grid in grids] == ["logreg"]
+    (results / "sensitivity" / "logreg__sensitivity.json").unlink()
+    assert [grid["name"] for grid in script.load_results(results)[1]] == ["rf-quick"]  # all there is, so it is shown

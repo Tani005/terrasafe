@@ -78,7 +78,8 @@ def load_results(results_dir: Path) -> tuple[list[dict], list[dict]]:
             continue
         try:
             result = metrics.load_json(path)
-        except ValueError:  # not JSON after all
+        except ValueError:  # cut off while it was written, or not JSON after all
+            print(f"note   {path} is not valid JSON and is left out")
             continue
         if not isinstance(result, dict):
             continue
@@ -91,7 +92,11 @@ def load_results(results_dir: Path) -> tuple[list[dict], list[dict]]:
         if key in found:
             print(f"note   {path} is used instead of {found[key][0]}: both hold {key[0]} ({key[1]})")
         found[key] = (path, result)
-    return tuple(sorted((result for _, result in found.values()), key=report_order) for found in (runs, sensitivity))
+    # The sensitivity figure shows the models themselves. A tagged grid (a quick or capped run) stays out of it,
+    # unless tagged grids are all there is.
+    reference = {key: value for key, value in sensitivity.items() if key[0] in figures.MODEL_COLORS}
+    return tuple(sorted((result for _, result in found.values()), key=report_order)
+                 for found in (runs, reference or sensitivity))
 
 
 def dataset_jobs(artifacts: Path, data_root) -> tuple[list, float]:
@@ -100,7 +105,13 @@ def dataset_jobs(artifacts: Path, data_root) -> tuple[list, float]:
     if not (artifacts / patch_index.MANIFEST_FILE).exists():
         reason = f"no patch dataset in {artifacts} (run scripts/build_patch_dataset.py)"
         return [(name, skipped(reason)) for name in names], DEFAULT_HAZARD_THRESHOLD
-    index, images, manifest = patch_index.load_index(artifacts)
+    try:
+        index, images, manifest = patch_index.load_index(artifacts)
+    except Exception as error:  # a damaged dataset costs its three figures, not the model figures
+        def failed(error=error):
+            raise RuntimeError(f"cannot load the patch dataset in {artifacts}: {type(error).__name__}: {error}")
+
+        return [(name, failed) for name in names], DEFAULT_HAZARD_THRESHOLD
     params = manifest["params"]
 
     def gallery():
@@ -162,9 +173,17 @@ def model_jobs(runs: list[dict], results_dir: Path) -> list:
             jobs.append((f"confusion_{file_name(name)}_{tag}", partial(draw_confusion, run, "eval")))
             if "eval_terrain" in run:
                 jobs.append((f"confusion_terrain_{file_name(name)}_{tag}", partial(draw_confusion, run, "eval_terrain")))
-        if all("folds" in run for run in group.values()):
-            jobs.append((f"fold_variability_{tag}", partial(figures.plot_fold_variability, list(group.values()))))
-            jobs.append((f"window_recall_{tag}", partial(figures.plot_window_recall, list(group.values()))))
+        # Per-fold and per-window figures need what classical.run_cv records. A result of the same protocol
+        # that lacks it (written by hand, say) is left out of these two figures and named, not allowed to
+        # take them away from the other models.
+        complete = [run for run in group.values() if {"folds", "windows", "transferred"} <= run.keys()]
+        if complete:
+            for run in group.values():
+                if not any(run is kept for kept in complete):
+                    print(f"note   {run['name']} ({protocol}) has no per-fold results and is left out of "
+                          f"fold_variability_{tag} and window_recall_{tag}")
+            jobs.append((f"fold_variability_{tag}", partial(figures.plot_fold_variability, complete)))
+            jobs.append((f"window_recall_{tag}", partial(figures.plot_window_recall, complete)))
     if not any(name.startswith("fold_variability") for name, _ in jobs):
         reason = f"no cross-validation results under {results_dir} (run scripts/train_classical.py --protocol cv)"
         jobs += [("fold_variability", skipped(reason)), ("window_recall", skipped(reason))]
