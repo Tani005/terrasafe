@@ -36,6 +36,9 @@
 \newcommand{\DevCandidates}{1{,}028{,}096}
 \newcommand{\DevKeptShare}{57.5\%}
 \newcommand{\PooledTestHazard}{44}
+\newcommand{\MeanUnlabeledShare}{9\%} % of the pixels of a training or validation patch
+\newcommand{\HazardMeanUnlabeledShare}{21\%}
+\newcommand{\MaxUnlabeledShare}{50\%}
 \newcommand{\StereoPairs}{37}
 \newcommand{\StereoPairsSplit}{0}
 \newcommand{\WindowBoundaries}{39}
@@ -173,7 +176,6 @@
 \newcommand{\LogregMacroF}{0.59}
 \newcommand{\LogregTerrainMacroF}{0.60}
 \newcommand{\LogregFitSeconds}{13} % per fit, this machine
-\newcommand{\LogregPredictMicroseconds}{0.2} % per patch, features already computed (ms per 1,000 patches = microseconds per patch)
 \newcommand{\LogregParameters}{256}
 \newcommand{\LogregSize}{1.0~kB}
 \newcommand{\ForestCvAuprc}{0.203}
@@ -204,7 +206,6 @@
 \newcommand{\ForestMacroF}{0.66}
 \newcommand{\ForestTerrainMacroF}{0.69}
 \newcommand{\ForestFitSeconds}{137} % per fit, this machine
-\newcommand{\ForestPredictMicroseconds}{7.0} % per patch, features already computed (ms per 1,000 patches = microseconds per patch)
 \newcommand{\ForestTrees}{300}
 \newcommand{\ForestNodesMillions}{13.8}
 \newcommand{\ForestDepth}{58}
@@ -282,7 +283,7 @@
 \newcommand{\LogregCapRecallAtTen}{70\%}
 \newcommand{\LogregCapFlagged}{42\%}
 \newcommand{\LogregCapRecall}{94.9\%}
-\newcommand{\LogregCapFitPatches}{299{,}180}
+\newcommand{\LogregCapFitPatchesPerRound}{239{,}344} % patches a model is fitted on in one cross-validation round, on average
 \newcommand{\ForestCompactAuprc}{0.188}
 \newcommand{\ForestCompactRecallAtTen}{72\%}
 \newcommand{\ForestCompactFlagged}{41\%}

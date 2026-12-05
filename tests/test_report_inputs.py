@@ -6,6 +6,7 @@ report text uses a number that is not generated, or makes a statement the
 numbers no longer support. It is skipped where results/ is incomplete.
 """
 import importlib.util
+import json
 import re
 import shutil
 from pathlib import Path
@@ -81,6 +82,33 @@ def test_a_claim_without_its_facts_is_skipped_and_a_false_one_is_reported(gen, m
     monkeypatch.setattr(gen, "CLAIMS", [("a is positive", lambda f: f["a"] > 0), ("a is large", lambda f: f["a"] > 5),
                                         ("b exists", lambda f: f["b"] > 0)])
     assert gen.failed_claims() == (["a is large"], 2)
+
+
+def test_load_runs_takes_one_reference_result_per_model_and_refuses_the_rest(gen, tmp_path):
+    def save(folder, name, protocol="cv5", **more):
+        path = tmp_path / folder / f"{name}__{protocol}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"name": name, "protocol": protocol, "eval": {}, "hazard_threshold": 0.2, **more}))
+        return path
+
+    save("classical", "rf")
+    save("classical", "logreg")
+    save("classical", "logreg", protocol="split")
+    save("cnn", "cnn")                                   # found in any folder
+    save("ablations", "rf")                              # variants live here and are never main results
+    save("classical", "rf-compact")                      # a tagged name is not a main result
+    (tmp_path / "sensitivity").mkdir()
+    (tmp_path / "sensitivity" / "rf__sensitivity.json").write_text(json.dumps({"name": "rf", "protocol": "cv5", "cells": []}))
+    assert list(gen.load_runs(tmp_path, "cv")) == ["logreg", "rf", "cnn"]
+    assert list(gen.load_runs(tmp_path, "split")) == ["logreg"]
+
+    quick = save("quick", "logreg")                      # a variant saved under the model's own name elsewhere
+    with pytest.raises(ValueError, match="two results for logreg"):
+        gen.load_runs(tmp_path, "cv")
+    quick.unlink()
+    save("classical", "rf", hazard_threshold=0.1)        # the main result itself at another hazard rule
+    with pytest.raises(ValueError, match="hazard rule 0.1"):
+        gen.load_runs(tmp_path, "cv")
 
 
 # --- the generator on the results kept in the repository -------------------------------------------

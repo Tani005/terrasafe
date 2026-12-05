@@ -21,7 +21,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from labels import TIERS  # noqa: E402
+from labels import COUNT_COLUMNS, DEFAULT_HAZARD_THRESHOLD, HAZARD, TIERS  # noqa: E402
 from metrics import wilson_interval  # noqa: E402
 
 
@@ -222,6 +222,13 @@ def dataset_inputs(artifacts: Path, macros: Macros, out: Path) -> None:
     macros.add("DevCandidates", integer(dev["images"] * grid))
     macros.add("DevKeptShare", percent(dev["patches"] / (dev["images"] * grid), 1))
     macros.add("PooledTestHazard", integer(counts["test"]["hazard"] + counts.get("test_mer", {}).get("hazard", 0)))
+    # How much of a kept patch carries no label: the features and the network see those pixels all the same.
+    index = pd.read_parquet(artifacts / "patch_index.parquet", columns=["split", "label", *COUNT_COLUMNS])
+    kept = index[index["split"].isin(["train", "val"])]
+    unlabeled = 1 - kept[list(COUNT_COLUMNS)].sum(axis=1) / params["patch_size"] ** 2
+    macros.add("MeanUnlabeledShare", percent(unlabeled.mean(), 0), "of the pixels of a training or validation patch")
+    macros.add("HazardMeanUnlabeledShare", percent(unlabeled[kept["label"] == HAZARD].mean(), 0))
+    macros.add("MaxUnlabeledShare", percent(unlabeled.max(), 0))
 
 
 def audit_inputs(audit: Path, artifacts: Path, macros: Macros, out: Path) -> None:
@@ -413,14 +420,22 @@ def load_runs(results: Path, protocol_prefix: str) -> dict[str, dict]:
     the classical ones. Variants (results/ablations/, or any name with a tag
     such as rf-compact) and sensitivity grids are left out.
     """
-    runs = {}
+    runs, found = {}, {}
     for path in sorted(results.glob("*/*__*.json")):
         if path.parent.name == "ablations":
             continue
         result = json.loads(path.read_text())
-        if ("eval" in result and str(result.get("protocol", "")).startswith(protocol_prefix)
+        if not ("eval" in result and str(result.get("protocol", "")).startswith(protocol_prefix)
                 and result.get("name") in MODEL_NAMES):
-            runs[result["name"]] = result
+            continue
+        name = result["name"]
+        if name in found:  # a variant saved under a model's own name in another folder must not become the result
+            raise ValueError(f"two results for {name} ({result['protocol']}): {found[name]} and {path}. "
+                             "Remove one, or rerun the variant with --tag.")
+        if result.get("hazard_threshold", DEFAULT_HAZARD_THRESHOLD) != DEFAULT_HAZARD_THRESHOLD:
+            raise ValueError(f"{path} was run with the hazard rule {result['hazard_threshold']:g}; the report's main "
+                             f"results use {DEFAULT_HAZARD_THRESHOLD:g}. Rerun it, or give the variant a --tag.")
+        found[name], runs[name] = path, result
     return {name: runs[name] for name in MODEL_NAMES if name in runs}
 
 
@@ -516,8 +531,6 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
             if "eval_terrain" in result:
                 macros.add(f"{tag}TerrainMacroF", decimal(result["eval_terrain"]["argmax"]["macro_f1"], 2))
             macros.add(f"{tag}FitSeconds", f"{result['fit_seconds'] / len(result['folds']):.0f}", "per fit, this machine")
-            macros.add(f"{tag}PredictMicroseconds", f"{result['predict_ms_per_1k']:.1f}",
-                       "per patch, features already computed (ms per 1,000 patches = microseconds per patch)")
             if footprint["kind"] == "logreg":
                 macros.add(f"{tag}Parameters", integer(footprint["n_parameters"]))
                 macros.add(f"{tag}Size", size_text(footprint["bytes_float32"]))
@@ -686,8 +699,10 @@ def ablation_inputs(folder: Path, results: Path, compute: Path, macros: Macros, 
             macros.add(f"{tag}NodesMillions", f"{footprint['n_nodes'] / 1e6:.2f}")
             macros.add(f"{tag}Trees", str(footprint["n_trees"]))
             macros.add(f"{tag}Depth", str(footprint["max_depth"]))
-        if name.endswith("cap20"):
-            macros.add(f"{tag}FitPatches", integer(sum(result["counts"]["fit"].values())))
+        if name.endswith("cap20"):  # counts["fit"] is the union over the rounds, so the per-round number is used
+            per_round = [fold["n_fit"] for fold in result["folds"]]
+            macros.add(f"{tag}FitPatchesPerRound", integer(round(sum(per_round) / len(per_round))),
+                       "patches a model is fitted on in one cross-validation round, on average")
     if "rf-compact" in runs and "rf" in reference:
         compact = sizes.get("rf-compact", runs["rf-compact"]["footprint"])
         forest = sizes.get("rf", reference["rf"]["footprint"])
