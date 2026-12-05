@@ -3,7 +3,7 @@
 Lightweight hazard classification (safe/caution/hazard) for Mars rovers using NASA's AI4Mars dataset (Curiosity Navcam subset). Recall-optimized, benchmarked against real rover hardware constraints (RAD750: 200MHz, 256MB RAM). CS6140 final project.
 
 ## Authors
-Darshan Konnur, Tanushree Thakkar
+Darshan Ravindra Konnur, Tanushree Thakkar
 
 ## Status: Week 1 — Data and patches
 
