@@ -200,18 +200,18 @@ cd report && tectonic main.tex            # or pdflatex main.tex
 
 ### Size and speed
 
-One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Recall is the cross-validated hazard recall at 10% flagged.
+One thread of a laptop (Apple M4) with nothing else running, scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time; the fastest of three passes. Recall is the cross-validated hazard recall at 10% flagged.
 
 | Model | Features used | Size | Feature extraction | Prediction | Total per frame | Recall |
 |---|---|---|---|---|---|---|
-| Logistic regression | 42 | 1.0 kB | 84.2 ms | 0.10 ms | 84.3 ms | 71% |
-| ... without gradient features | 38 | 0.9 kB | 40.2 ms | 0.10 ms | 40.3 ms | 71% |
-| ... histogram, moments, co-occurrence only | 28 | 0.7 kB | 11.8 ms | 0.10 ms | 11.9 ms | 67% |
-| Random forest | 42 | 221 MB | 84.2 ms | 14.1 ms | 98.3 ms | 74% |
-| Compact forest | 42 | 4.1 MB | 84.2 ms | 2.1 ms | 86.3 ms | 72% |
+| Logistic regression | 42 | 1.0 kB | 83.6 ms | 0.10 ms | 83.7 ms | 71% |
+| ... without gradient features | 38 | 0.9 kB | 40.0 ms | 0.11 ms | 40.1 ms | 71% |
+| ... histogram, moments, co-occurrence only | 28 | 0.7 kB | 11.7 ms | 0.10 ms | 11.8 ms | 67% |
+| Random forest | 42 | 221 MB | 83.6 ms | 13.0 ms | 96.5 ms | 74% |
+| Compact forest | 42 | 4.1 MB | 83.6 ms | 2.0 ms | 85.5 ms | 72% |
 
 - **The features are the cost, not the classifier.** Feature extraction is 99.9% of the time logistic regression needs for a frame.
-- **Half of that cost buys almost nothing.** The gradient and edge features take 52% of the extraction time; without them recall at 10% flagged changes by -0.2 points [-0.6, +0.5] and AUPRC by -0.007 [-0.011, -0.002].
+- **Half of that cost buys almost nothing.** The gradient and edge features take 51% of the extraction time; without them recall at 10% flagged changes by -0.2 points [-0.6, +0.5] and AUPRC by -0.007 [-0.011, -0.002].
 - **A 7 times faster variant costs 3.6 points.** The three cheapest feature groups alone run in 12 ms per frame, for -3.6 points of recall at 10% flagged [-5.6, -1.1] and -0.061 AUPRC [-0.103, -0.026].
 
 These timings rank the models on one machine and one implementation. They do not predict a RAD750.
