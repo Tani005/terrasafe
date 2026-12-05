@@ -101,6 +101,12 @@ CLAIMS = [
      lambda f: all(f[f"{m} matched recall10 at 10"] < f[f"{m} matched recall10 at 30"]
                    for m in ("logreg", "rf") if f"{m} matched recall10 at 10" in f)
      and "logreg matched recall10 at 10" in f),
+    ("Results, hazard rule: the share flagged for the target falls from the 10% rule to the 30% rule for both models",
+     lambda f: all(f[f"{m} matched flagged at 30"] < f[f"{m} matched flagged at 10"] for m in ("logreg", "rf"))),
+    ("Results, hazard rule: AUPRC rises with a stricter rule for logistic regression and stays flat for the forest "
+     "(within 0.005)",
+     lambda f: f["logreg matched auprc at 30"] > f["logreg matched auprc at 10"]
+     and abs(f["rf matched auprc at 30"] - f["rf matched auprc at 10"]) < 0.005),
     ("Results, hazard rule: the forest stays ahead of logistic regression in recall at 10% flagged under every rule",
      lambda f: all(f[f"rf matched recall10 at {t}"] > f[f"logreg matched recall10 at {t}"] for t in (10, 20, 30))),
     ("Results, hazard rule: the shift between rules is smaller than the width of the interval in the ranking table",
@@ -756,6 +762,8 @@ def sensitivity_inputs(folder: Path, macros: Macros, out: Path) -> None:
         FACTS[f"{name} train-rule spread"] = max(recall) - min(recall)
         for t in thresholds:
             FACTS[f"{name} matched recall10 at {100 * t:.0f}"] = budget(cells[key(t, t)], 0.10)["recall"]
+            FACTS[f"{name} matched auprc at {100 * t:.0f}"] = cells[key(t, t)]["hazard_curve"]["auprc"]
+            FACTS[f"{name} matched flagged at {100 * t:.0f}"] = cells[key(t, t)]["tuned"][0]["alert_rate"]
         macros.add(f"{tag}TrainRuleRecallSpread", f"{100 * (max(recall) - min(recall)):.1f}",
                    "percentage points between the best and worst training rule, recall at 10% flagged")
     rules = [f"{100 * t:.0f}\\%" for t in thresholds]

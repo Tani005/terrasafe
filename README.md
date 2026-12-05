@@ -165,14 +165,14 @@ Cross-validated over 591,209 patches; 95% intervals in brackets.
 ## Status: Week 3: hazard-rule sensitivity
 
 ```bash
-python scripts/run_sensitivity.py --protocol cv      # per model: 3 rules x 5 folds = 15 fits
+python scripts/run_sensitivity.py      # cross-validated by default; per model: 3 rules x 5 folds = 15 fits
 ```
 
 `src/sensitivity.py` fits a model with labels under each hazard rule (10%, 20%, 30% big rock) and scores its held-out predictions against the labels under every rule. Nothing is extracted again: the kept patches do not depend on the rule, so each variant is a relabel of the saved index (755 patches change label at 10%, 579 at 30%). The harness takes any function from (rows to fit on, their labels, rows to score) to probabilities, so the CNN goes through the same grid.
 
-Trained and scored under the same rule, cross-validated:
+Trained and scored under the same rule, cross-validated. The last column here is the share flagged at the threshold chosen on the scored patches themselves, so it reads slightly lower than in the Week 2 table, where the threshold comes from other folds:
 
-| Model | Hazard rule | Hazard patches | AUPRC | Hazard recall at 10% flagged | Flagged to catch 95% |
+| Model | Hazard rule | Hazard patches | AUPRC | Hazard recall at 10% flagged | Flagged to catch 95% (tuned) |
 |---|---|---|---|---|---|
 | Logistic regression | 10% | 7,226 | 0.187 | 68% | 45% |
 | Logistic regression | 20% | 6,471 | 0.194 | 71% | 41% |
@@ -182,8 +182,8 @@ Trained and scored under the same rule, cross-validated:
 | Random forest | 30% | 5,892 | 0.204 | 75% | 40% |
 
 - **The rule used for training hardly matters.** Scored against the 20% labels, recall at 10% flagged moves by 0.7 points (logistic regression) and 0.5 points (forest) across the three training rules.
-- **A stricter rule is an easier task.** Fewer and larger rocks are left, and both models find them more easily: recall at 10% flagged rises by 4 to 5 points from the 10% rule to the 30% rule.
-- **No conclusion changes.** The shifts are smaller than the intervals above, and the forest stays slightly ahead under every rule. The full 3 x 3 grids are in `results/sensitivity/`.
+- **A stricter rule is an easier task.** Fewer and larger rocks are left, and both models find them more easily: recall at 10% flagged rises by 4 to 5 points from the 10% rule to the 30% rule, and the share flagged falls. AUPRC rises a little for logistic regression and stays flat for the forest.
+- **No conclusion changes.** The shifts are smaller than the intervals above, and the forest stays slightly ahead in recall at 10% flagged under every rule. The full 3 x 3 grids are in `results/sensitivity/`.
 
 ## Status: Week 4: compute, figures and report draft
 
@@ -247,7 +247,15 @@ After that:
 
 - `python scripts/compare_models.py rf cnn` gives the paired comparison on the same resampled windows.
 - `python scripts/make_figures.py` and `python scripts/make_report_inputs.py` pick the result up by its content: the CNN appears in the precision-recall figure, the per-window figure and the result tables.
-- `sensitivity.run_sensitivity` takes the same kind of model for the 10% / 20% / 30% grid.
+- The 10% / 20% / 30% grid takes the model through an adapter, and the per-image cap has to follow the rule, because which patches are hazard is the thing being varied:
+
+  ```python
+  import functools, sensitivity, patch_index
+  fit_predict = sensitivity.sklearn_fit_predict(CnnModel, pixels, n_classes=4)
+  capped = functools.cache(lambda rule: patch_store.cap_per_image(index.assign(label=patch_index.relabel(index, rule)), 20))
+  grid = sensitivity.run_sensitivity(fit_predict, index, protocol="cv", n_boot=1000, name="cnn", fit_positions=capped)
+  sensitivity.save_result(grid, "results/sensitivity")
+  ```
 - For the recall-versus-compute figure, add one row to `results/recall_vs_compute.csv`: `cnn`, recall at 10% flagged, milliseconds per 64-patch frame on one thread, size in bytes.
 
 `notebooks/quickstart.ipynb` walks through loading the data, looking at patches and a quick baseline, on Colab or a laptop.
