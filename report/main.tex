@@ -274,7 +274,7 @@ That cost is spread unevenly over the feature groups (Table~\ref{tab:ablation}).
 
 \textbf{Risk levels are a heuristic.} Grouping sand with bedrock as caution reflects past incidents, not measured wheel--terrain interaction.
 
-\textbf{Unlabeled pixels are still input.} A kept patch can be up to half unlabeled. Those pixels, which include rover hardware and distant terrain, are part of what the features and the network see.
+\textbf{Unlabeled pixels are still input.} A kept patch can be up to half unlabeled; on average \MeanUnlabeledShare{} of a patch is, and \HazardMeanUnlabeledShare{} of a hazard patch. Those pixels are terrain on which the labelers did not agree, rover hardware, or terrain beyond 30~m. All of them are part of what the features and the network see, and the patch label says nothing about them.
 
 \textbf{One rover, one camera, one site.} All training data are Curiosity Navcam images from Gale crater.
 
