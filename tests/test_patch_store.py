@@ -1,7 +1,9 @@
 import functools
+import hashlib
 import json
 import os
 import threading
+import types
 from types import SimpleNamespace
 
 import numpy as np
@@ -151,6 +153,7 @@ def test_cache_hit_reads_no_image_and_a_changed_index_recomputes(tiny, tmp_path)
     assert sum(CALLS) == len(index)
     assert json.loads(sidecar.read_text()) == {
         "key": ps.cache_key(index, counted_mean_std, P),
+        "sha256": hashlib.sha256(cache.read_bytes()).hexdigest(),
         "n": len(index),
         "n_features": 2,
         "feature_names": ["mean", "std"],
@@ -254,7 +257,44 @@ def test_materialize_pixels_round_trip(tiny, tmp_path):
     assert mapped.shape == (len(part), P, P) and mapped.dtype == np.uint8
     assert np.array_equal(mapped, pixels[part["patch_id"].to_numpy()])
     assert np.array_equal(np.load(out), mapped)
-    assert os.listdir(out.parent) == ["val.npy"]  # the temporary file was renamed, not left beside it
+    assert sorted(os.listdir(out.parent)) == ["val.npy", "val.npy.json"]  # the temporary file was renamed, not left
+    assert json.loads((out.parent / "val.npy.json").read_text()) == {"key": ps.rows_key(part, P), "n": len(part),
+                                                                     "patch_size": P}
+
+
+def test_materialize_pixels_reuses_a_file_that_holds_these_rows(tiny, tmp_path):
+    index, root, pixels = tiny
+    part, out, nowhere = index[index["split"] == "val"], tmp_path / "val.npy", tmp_path / "no_dataset_here"
+    first = ps.materialize_pixels(part, out, root, patch_size=P, n_jobs=1)
+    written = out.stat().st_mtime_ns
+    again = ps.materialize_pixels(part, out, nowhere, patch_size=P, n_jobs=1)  # no image is read, so none is needed
+    assert np.array_equal(again, first) and out.stat().st_mtime_ns == written and not again.flags.writeable
+
+    # other rows, another order or another patch size: the file does not hold them, so the images are needed again
+    for other in (index[index["split"] == "train"].head(len(part)), part.iloc[::-1]):
+        with pytest.raises(FileNotFoundError):
+            ps.materialize_pixels(other, out, nowhere, patch_size=P, n_jobs=1)
+    reordered = ps.materialize_pixels(part.iloc[::-1], out, root, patch_size=P, n_jobs=1)
+    assert np.array_equal(reordered, pixels[part["patch_id"].to_numpy()[::-1]])
+
+    # a file without its sidecar, or with one that does not parse, is not trusted
+    (tmp_path / "val.npy.json").write_text("{")
+    with pytest.raises(FileNotFoundError):
+        ps.materialize_pixels(part.iloc[::-1], out, nowhere, patch_size=P, n_jobs=1)
+
+
+def test_materialize_pixels_makes_room_by_removing_a_file_of_other_rows(tiny, tmp_path, monkeypatch):
+    index, root, pixels = tiny
+    out = tmp_path / "pixels.npy"
+    ps.materialize_pixels(index.head(10), out, root, patch_size=P, n_jobs=1)
+    needed = 20 * P * P
+
+    def disk_usage(path):  # room for the new file only once the old one is gone
+        return SimpleNamespace(total=10**9, used=0, free=needed + 100 if not out.exists() else needed - 100)
+
+    monkeypatch.setattr(ps.shutil, "disk_usage", disk_usage)
+    mapped = ps.materialize_pixels(index.head(20), out, root, patch_size=P, n_jobs=1)
+    assert np.array_equal(mapped, pixels[:20])
 
 
 def test_materialize_pixels_that_fails_keeps_the_old_file_and_leaves_no_temporary_one(tiny, tmp_path):
@@ -263,7 +303,10 @@ def test_materialize_pixels_that_fails_keeps_the_old_file_and_leaves_no_temporar
     ps.materialize_pixels(index.head(10), out, root, patch_size=P, n_jobs=1)
     with pytest.raises(ValueError, match="outside"):
         ps.materialize_pixels(index.head(20).assign(row=80), out, root, patch_size=P, n_jobs=1)
-    assert os.listdir(tmp_path) == ["pixels.npy"] and np.array_equal(np.load(out), pixels[:10])
+    assert sorted(os.listdir(tmp_path)) == ["pixels.npy", "pixels.npy.json"] and np.array_equal(np.load(out), pixels[:10])
+    # the old file is still vouched for by its sidecar, so it is still reused
+    assert np.array_equal(ps.materialize_pixels(index.head(10), out, tmp_path / "nowhere", patch_size=P, n_jobs=1),
+                          pixels[:10])
 
 
 def test_materialize_pixels_checks_the_free_disk_space_first(tiny, tmp_path, monkeypatch):
@@ -409,3 +452,62 @@ def test_cache_key_changes_when_the_feature_code_is_edited(tiny, tmp_path, monke
     assert before == ps.cache_key(index, my_features.f, P)
     module_file.write_text(module_file.read_text().replace("mean", "max"))  # same name, different code
     assert ps.cache_key(index, my_features.f, P) != before
+
+
+def test_cache_key_follows_the_images_and_the_tag(tiny):
+    index = tiny[0]
+    key = ps.cache_key(index, mean_std, P)
+    assert key == ps.cache_key(index.copy(), mean_std, P) and len(key) == 64
+    relabeled = index.assign(label=0)  # features do not depend on labels
+    assert ps.cache_key(relabeled, mean_std, P) == key
+    other_images = index.assign(image_id=index["image_id"].to_numpy()[::-1])  # same positions, other pictures
+    assert ps.cache_key(other_images, mean_std, P) != key
+    assert ps.cache_key(index.assign(mission="mer"), mean_std, P) != key
+    assert ps.cache_key(index, mean_std, P, tag="weights-v2") != key
+    assert ps.rows_key(index, P) != ps.rows_key(other_images, P) and ps.rows_key(index, P) != ps.rows_key(index, 64)
+
+
+def test_a_function_the_key_cannot_follow_is_cached_only_with_a_tag(tiny, tmp_path):
+    index, root, _ = tiny
+    part = index.head(40)
+    scale = 2.0
+
+    def scaled(patches):  # a closure: its result changes with `scale`, its source file does not
+        return mean_std(patches) * scale
+
+    kwargs = dict(patch_size=P, n_jobs=1, cache_path=tmp_path / "features.npy")
+    with pytest.raises(ValueError, match="captures variables.*cache_tag"):
+        ps.compute_features(part, scaled, root, **kwargs)
+    assert os.listdir(tmp_path) == []
+    typed = types.FunctionType(mean_std.__code__, {**mean_std.__globals__, "__name__": "__main__"}, "typed_in_a_notebook")
+    typed.__module__ = "__main__"
+    typed.__code__ = typed.__code__.replace(co_filename="<ipython-input-1>")
+    with pytest.raises(ValueError, match="has no source file"):
+        ps.compute_features(part, typed, root, **kwargs)
+
+    doubled = ps.compute_features(part, scaled, root, cache_tag="scale=2", **kwargs)
+    assert np.allclose(doubled, 2 * ps.compute_features(part, mean_std, root, patch_size=P, n_jobs=1))
+    assert np.array_equal(ps.compute_features(part, scaled, tmp_path / "nowhere", cache_tag="scale=2", **kwargs), doubled)
+    scale = 3.0
+    with pytest.raises(FileNotFoundError):  # another tag is another key: the images are needed again
+        ps.compute_features(part, scaled, tmp_path / "nowhere", cache_tag="scale=3", **kwargs)
+    assert np.allclose(ps.compute_features(part, scaled, root, cache_tag="scale=3", **kwargs), 1.5 * doubled)
+    # without a cache nothing can go stale, so nothing is refused
+    assert ps.compute_features(part, scaled, root, patch_size=P, n_jobs=1).shape == (40, 2)
+
+
+def test_a_matrix_the_sidecar_does_not_vouch_for_is_recomputed(tiny, tmp_path):
+    """Two runs with different feature code that finish together could leave one's matrix under the other's key."""
+    index, root, _ = tiny
+    part, cache = index.head(30), tmp_path / "features.npy"
+    kwargs = dict(patch_size=P, n_jobs=1, cache_path=cache)
+    right = ps.compute_features(part, mean_std, root, **kwargs)
+    np.save(cache, right + 1.0)  # the matrix changes under an unchanged sidecar
+    assert np.array_equal(ps.compute_features(part, mean_std, root, **kwargs), right)
+    assert np.array_equal(np.load(cache), right)
+    meta = json.loads((tmp_path / "features.npy.json").read_text())
+    del meta["sha256"]  # a sidecar written before the checksum existed is not trusted either
+    (tmp_path / "features.npy.json").write_text(json.dumps(meta))
+    CALLS.clear()
+    with pytest.raises(FileNotFoundError):
+        ps.compute_features(part, mean_std, tmp_path / "nowhere", **kwargs)
