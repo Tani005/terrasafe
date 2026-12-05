@@ -803,18 +803,26 @@ def test_cli_end_to_end_from_a_feature_cache(data, tiny_artifacts, feature_modul
     assert result["counts"] == {"fit": labels.tier_counts(y_tier[fit_rows]),
                                 "eval": labels.tier_counts(y_tier[rows(index, "train", "val")])}
 
+    # A run with other settings does not take the place of the result that is there.
+    variant = common + ["--models", "logreg", "--hazard-threshold", "0.1", "--cap-per-image", "1"]
+    before = (out / "logreg__split.json").read_bytes()
+    with pytest.raises(SystemExit):
+        cli.main(variant)
+    assert "holds a result with other settings (hazard_threshold, params, fit_selection)" in capsys.readouterr().err
+    assert (out / "logreg__split.json").read_bytes() == before
+
     # The cap keeps every hazard patch at the threshold in use (0.1 here), not at the saved 0.2.
-    assert cli.main(common + ["--models", "logreg", "--hazard-threshold", "0.1", "--cap-per-image", "1"]) == 0
+    assert cli.main(variant + ["--tag", "capped"]) == 0
     capsys.readouterr()
-    result = metrics.load_json(out / "logreg__split.json")
+    result = metrics.load_json(out / "logreg-capped__split.json")
     train = index[index["split"] == "train"]
     hazard_at_10 = int((patch_index.relabel(train, 0.1) == labels.HAZARD).sum())
     assert result["counts"]["fit"]["hazard"] == hazard_at_10 > int((train["label"] == labels.HAZARD).sum())
     others = result["counts"]["fit"]["safe"] + result["counts"]["fit"]["caution"]
     assert 0 < others <= train["image_id"].nunique()
 
-    # A quick run on a subset: the rows are drawn from the training split only.
-    assert cli.main(common + ["--models", "logreg", "--max-fit-rows", "50"]) == 0
+    # A quick run on a subset, told to replace the result: the rows are drawn from the training split only.
+    assert cli.main(common + ["--models", "logreg", "--max-fit-rows", "50", "--overwrite"]) == 0
     assert "fitting on 50 selected rows of train" in capsys.readouterr().out.splitlines()[0]
     assert sum(metrics.load_json(out / "logreg__split.json")["counts"]["fit"].values()) == 50
 
@@ -900,6 +908,24 @@ def test_cli_helpers(data):
     assert len(drawn) == 4 and set(drawn) <= set(range(6)) and drawn.tolist() == sorted(drawn)
     assert drawn.tolist() == cli.choose_fit_rows(index, ("train",), max_rows=4).tolist()
     assert cli.choose_fit_rows(index, ("train",), max_rows=100).tolist() == list(range(6))
+
+
+def test_save_result_keeps_a_result_made_with_other_settings(tmp_path):
+    base = {"name": "logreg", "protocol": "split", "level": "terrain", "hazard_threshold": 0.2, "target_recall": 0.95,
+            "params": {}, "n_features": 42, "fit_selection": {"cap_per_image": None}, "eval": {"n": 10}}
+    path = classical.save_result(base, tmp_path)
+    # a rerun with the same settings replaces the file, whatever its numbers are
+    assert classical.save_result({**base, "eval": {"n": 11}}, tmp_path) == path
+    assert metrics.load_json(path)["eval"] == {"n": 11}
+    quick = {**base, "fit_selection": {"cap_per_image": 20}, "params": {"C": 0.5}, "eval": {"n": 12}}
+    with pytest.raises(FileExistsError, match=r"other settings \(params, fit_selection\).*--tag"):
+        classical.save_result(quick, tmp_path)
+    assert metrics.load_json(path)["eval"] == {"n": 11}
+    assert classical.save_result({**quick, "name": "logreg-quick"}, tmp_path).name == "logreg-quick__split.json"
+    assert classical.save_result(quick, tmp_path, overwrite=True) == path
+    assert metrics.load_json(path)["params"] == {"C": 0.5}
+    # another protocol is another file, so it never collides
+    assert classical.save_result({**base, "protocol": "cv5"}, tmp_path).name == "logreg__cv5.json"
 
 
 def test_scores_that_are_not_probabilities_are_refused(data):

@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -240,6 +241,31 @@ def sklearn_fit_predict(model_factory: Callable[[], object], X, n_classes: int) 
         return predict_proba_aligned(model, X[eval_positions], n_classes)
 
     return fit_predict
+
+
+# What makes two sensitivity grids of one model different experiments.
+RESULT_SETTINGS = ("protocol", "level", "thresholds", "reference", "target_recall", "params", "n_features",
+                   "fit_selection")
+
+
+def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
+    """Write a grid as ``<out_dir>/<name>__sensitivity.json``.
+
+    As with ``classical.save_result``, a file with other settings (protocol,
+    label level, model parameters, the rows fitted on) is not replaced unless
+    ``overwrite`` is set: the report is built from this file.
+    """
+    name = str(result["name"])
+    if not name or "/" in name or "\\" in name:
+        raise ValueError(f"result name {name!r} cannot be used as a file name")
+    path = Path(out_dir) / f"{name}__sensitivity.json"
+    if path.exists() and not overwrite:
+        differing = metrics.differing_settings(metrics.load_json(path), result, RESULT_SETTINGS)
+        if differing:
+            raise FileExistsError(
+                f"{path} holds a grid with other settings ({', '.join(differing)}). Give this run its own name "
+                "(--tag on the command line) or pass overwrite=True (--overwrite) to replace it.")
+    return metrics.save_json(result, path)
 
 
 def summary_table(result: dict) -> pd.DataFrame:

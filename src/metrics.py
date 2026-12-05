@@ -680,6 +680,17 @@ def check_probabilities(proba, source: str = "the model") -> np.ndarray:
     return proba
 
 
+def differing_settings(saved: dict, result: dict, keys) -> list[str]:
+    """Those of ``keys`` on which a result read back from disk and a new result disagree.
+
+    Used before a result file is replaced: a rerun with the same settings may
+    overwrite it, a run with other settings (another label level, a subset of
+    the rows, other model parameters) should not do so unnoticed.
+    """
+    new = json.loads(json.dumps(to_jsonable({key: result.get(key) for key in keys}), allow_nan=False))
+    return [key for key in keys if saved.get(key) != new[key]]
+
+
 def save_json(obj, path) -> Path:
     """Write a result dict as strict JSON (NaN becomes null)."""
     path = Path(path)

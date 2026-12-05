@@ -739,12 +739,30 @@ def compare_models(index: pd.DataFrame, predictions_a: dict, predictions_b: dict
                            target_recalls=(target_recall,), n_boot=n_boot, seed=seed)
 
 
-def save_result(result: dict, out_dir) -> Path:
-    """Write one result as ``<out_dir>/<name>__<protocol>.json``."""
+# What makes two results of one model and protocol different experiments.
+RESULT_SETTINGS = ("level", "hazard_threshold", "target_recall", "params", "n_features", "fit_selection")
+
+
+def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
+    """Write one result as ``<out_dir>/<name>__<protocol>.json``.
+
+    A file that is already there is replaced by a rerun with the same settings.
+    If its settings differ (label level, hazard threshold, model parameters,
+    features, the rows fitted on), this raises FileExistsError unless
+    ``overwrite`` is set, so that a quick or variant run cannot silently take
+    the place of a reference result. Give such a run its own name.
+    """
     name = str(result["name"])
     if not name or "/" in name or "\\" in name:
         raise ValueError(f"result name {name!r} cannot be used as a file name")
-    return metrics.save_json(result, Path(out_dir) / f"{name}__{result['protocol']}.json")
+    path = Path(out_dir) / f"{name}__{result['protocol']}.json"
+    if path.exists() and not overwrite:
+        differing = metrics.differing_settings(metrics.load_json(path), result, RESULT_SETTINGS)
+        if differing:
+            raise FileExistsError(
+                f"{path} holds a result with other settings ({', '.join(differing)}). Give this run its own name "
+                "(--tag on the command line) or pass overwrite=True (--overwrite) to replace it.")
+    return metrics.save_json(result, path)
 
 
 def load_results(out_dir) -> list[dict]:

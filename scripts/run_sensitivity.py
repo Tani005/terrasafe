@@ -1,17 +1,21 @@
 #!/usr/bin/env python
 """Hazard-threshold sensitivity of the classical models: relabel at 10%, 20% and 30% big rock.
 
-    python scripts/run_sensitivity.py                                  # both models, fitted on every train patch
-    python scripts/run_sensitivity.py --protocol cv                    # through the blocked cross-validation
-    python scripts/run_sensitivity.py --models rf --cap-per-image 20 --set n_estimators=100
+    python scripts/run_sensitivity.py                                  # both models through the blocked cross-validation
+    python scripts/run_sensitivity.py --protocol split --tag split     # fit on train, score on validation
+    python scripts/run_sensitivity.py --models rf --cap-per-image 20 --set n_estimators=100 --tag small
 
-Each model is trained once per labeling threshold and scored against the
-validation labels at every threshold, or with --protocol cv five times per
-threshold and scored on all train and val patches (see src/sensitivity.py). The flags and
-the feature cache are those of scripts/train_classical.py, and the rows a model
-is fitted on at threshold t are the rows that script fits on with
---hazard-threshold t and the same flags. Prints how many patches change tier
-and one summary table per model, and saves <out>/<model>__sensitivity.json.
+Each model is trained five times per labeling threshold and scored on all train
+and val patches, or with --protocol split once per threshold and scored against
+the validation labels (see src/sensitivity.py). The flags and the feature cache
+are those of scripts/train_classical.py, and the rows a model is fitted on at
+threshold t are the rows that script fits on with --hazard-threshold t and the
+same flags. Prints how many patches change tier and one summary table per
+model, and saves <out>/<model>[-<tag>]__sensitivity.json.
+
+The report is built from the untagged cross-validated grids. A run with other
+settings (another protocol, a cap, fewer rows, other model parameters) will
+not replace an existing file: give it a --tag, or pass --overwrite.
 """
 from __future__ import annotations
 
@@ -27,7 +31,6 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import labels  # noqa: E402
-import metrics  # noqa: E402
 import patch_index  # noqa: E402
 import sensitivity  # noqa: E402
 
@@ -88,10 +91,13 @@ def main(argv=None) -> int:
     parser.add_argument("--models", nargs="+", default=None, help="names from classical.MODELS (default: all of them)")
     parser.add_argument("--level", choices=tuple(sensitivity.LEVELS), default="terrain",
                         help="what the models predict: the four terrain classes or the three tiers")
-    parser.add_argument("--protocol", choices=("split", "cv"), default="split",
-                        help="split: fit on train, score on val; cv: blocked 5-fold cross-validation, "
-                             "scored on every train and val patch")
+    parser.add_argument("--protocol", choices=("split", "cv"), default="cv",
+                        help="cv (default): blocked 5-fold cross-validation, scored on every train and val patch; "
+                             "split: fit on train, score on val")
     parser.add_argument("--out", default="results/sensitivity", help="folder for the result files")
+    parser.add_argument("--tag", default=None, help="appended to the model name in file names, to keep variants apart")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="replace an existing result file even if it was made with other settings")
     parser.add_argument("--cap-per-image", type=int, default=None, metavar="N",
                         help="fit on every hazard patch plus at most N other patches per image; "
                              "hazard means hazard at the threshold being trained")
@@ -150,15 +156,20 @@ def main(argv=None) -> int:
         factory = partial(classical.MODELS[name], **params[name])
         result = sensitivity.run_sensitivity(
             sensitivity.sklearn_fit_predict(factory, X, n_classes), index, thresholds=thresholds, level=args.level,
-            protocol=args.protocol, fit_positions=fit_positions, n_boot=args.n_boot, name=name,
+            protocol=args.protocol, fit_positions=fit_positions, n_boot=args.n_boot,
+            name=name if args.tag is None else f"{name}-{args.tag}",
         )
         result.update(params=params[name], n_features=int(X.shape[1]),
                       fit_selection={"cap_per_image": args.cap_per_image, "max_fit_rows": args.max_fit_rows})
-        path = metrics.save_json(result, Path(args.out) / f"{name}__sensitivity.json")
+        try:
+            path = sensitivity.save_result(result, args.out, overwrite=args.overwrite)
+        except FileExistsError as error:
+            parser.error(str(error))
         n_fit = " / ".join(format(fit["n_fit"], ",") for fit in result["fits"])
         seconds = sum(fit["seconds"] for fit in result["fits"])
         n_fits = sum(fit["n_fits"] for fit in result["fits"])
-        print(f"\n{name} ({result['protocol']}): fitted on {n_fit} rows, {seconds:.1f}s for {n_fits} fits -> {path}")
+        print(f"\n{result['name']} ({result['protocol']}): fitted on {n_fit} rows, {seconds:.1f}s for {n_fits} fits "
+              f"-> {path}")
         print(sensitivity.summary_table(result).to_string(
             index=False, float_format="{:.4f}".format,
             formatters={"train_threshold": "{:g}".format, "eval_threshold": "{:g}".format},

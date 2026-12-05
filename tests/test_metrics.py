@@ -492,3 +492,16 @@ def test_check_probabilities_accepts_distributions_and_rejects_scores():
         m.check_probabilities(np.full((4, 3), np.nan))
     with pytest.raises(ValueError, match="2-D"):
         m.check_probabilities(proba[:, 0])
+
+
+def test_differing_settings_compares_after_a_json_round_trip(tmp_path):
+    keys = ("level", "hazard_threshold", "params", "fit_selection")
+    result = {"name": "rf", "level": "terrain", "hazard_threshold": np.float64(0.2),
+              "params": {"n_estimators": np.int64(100), "class_weight": "balanced"},
+              "fit_selection": {"cap_per_image": None, "feature_groups": ("lbp", "glcm")}, "eval": {"n": 5}}
+    saved = m.load_json(m.save_json(result, tmp_path / "rf__cv5.json"))
+    assert m.differing_settings(saved, result, keys) == []  # numpy numbers and tuples survive the comparison
+    changed = {**result, "level": "tier", "params": {"n_estimators": 20, "class_weight": "balanced"}}
+    assert m.differing_settings(saved, changed, keys) == ["level", "params"]
+    assert m.differing_settings(saved, {"name": "rf"}, keys) == list(keys)  # a missing setting counts as different
+    assert m.differing_settings({}, {}, keys) == []

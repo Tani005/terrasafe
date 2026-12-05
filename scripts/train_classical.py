@@ -137,6 +137,8 @@ def main(argv=None) -> int:
                         help="share of a patch's labeled pixels that must be big rock for it to be hazard")
     parser.add_argument("--out", default="results/classical", help="folder for the result files")
     parser.add_argument("--tag", default=None, help="appended to the model name in file names, to keep variants apart")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="replace an existing result file even if it was made with other settings")
     parser.add_argument("--feature-groups", nargs="+", default=None, metavar="GROUP",
                         help="use only these feature groups (histogram, moments, gradient, lbp, glcm)")
     parser.add_argument("--predictions", default="artifacts/cache/predictions",
@@ -212,7 +214,10 @@ def main(argv=None) -> int:
             result = run(partial(classical.MODELS[model], **params), X, index, **settings)
         result["fit_selection"] = {"cap_per_image": args.cap_per_image, "max_fit_rows": args.max_fit_rows,
                                    "feature_groups": args.feature_groups}
-        classical.save_result(result, args.out)
+        try:
+            classical.save_result(result, args.out, overwrite=args.overwrite)
+        except FileExistsError as error:
+            parser.error(str(error))
         print(format_result(result), flush=True)
     names = list(held_out)
     for i, a in enumerate(names):
