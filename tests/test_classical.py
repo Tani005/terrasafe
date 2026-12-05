@@ -938,3 +938,35 @@ def test_scores_that_are_not_probabilities_are_refused(data):
 
     with pytest.raises(ValueError, match="must return probabilities"):
         classical.run_split(partial(Logits, max_iter=300), X, index, name="logits", n_boot=0)
+
+
+def test_model_footprint_of_a_model_that_cannot_be_pickled():
+    class Network:
+        n_parameters = 123456
+
+        def __init__(self):
+            self.schedule = lambda epoch: 0.1  # a lambda cannot be pickled
+
+    footprint = classical.model_footprint(Network())
+    assert footprint == {"kind": "Network", "n_parameters": 123456, "pickle_bytes": None}
+
+
+def test_rows_to_predict_are_read_only_after_the_fit(data):
+    """With a memory-mapped pixel array, fit rows and scored rows must not be in memory at the same time."""
+    index, X = data
+    log = []
+
+    class Logged(np.ndarray):
+        def __getitem__(self, item):
+            if isinstance(item, np.ndarray) and item.ndim == 1 and len(item) > 1:
+                log.append(f"read {len(item)} rows")
+            return np.asarray(super().__getitem__(item))
+
+    class Model(LogisticRegression):
+        def fit(self, X, y, sample_weight=None):
+            log.append("fit")
+            return super().fit(X, y, sample_weight=sample_weight)
+
+    classical.run_split(partial(Model, max_iter=300), X.view(Logged), index, name="logged", n_boot=0)
+    n_train, n_val = len(rows(index, "train")), len(rows(index, "val"))
+    assert log == [f"read {n_train} rows", "fit", f"read {n_val} rows"]

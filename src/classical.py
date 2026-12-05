@@ -165,8 +165,11 @@ def model_footprint(model) -> dict:
       four classes (more classes widen the record to 4 bytes per class).
       scikit-learn 1.6 itself keeps 64 bytes per node plus 8 bytes per class.
 
-    ``pickle_bytes`` is the size of the model as scikit-learn pickles it. Other
-    estimators get their class name as ``kind`` and ``pickle_bytes`` only.
+    ``pickle_bytes`` is the size of the model as scikit-learn pickles it, or
+    None for a model that cannot be pickled (a wrapper that holds a lambda or
+    an open handle, say): the size is a detail and must not cost a finished
+    run. Other estimators get their class name as ``kind``, ``pickle_bytes``
+    and, if the model has an ``n_parameters`` attribute, that number.
     """
     final = model[-1] if isinstance(model, Pipeline) else model
     if isinstance(final, (LogisticRegression, RandomForestClassifier)):
@@ -191,9 +194,14 @@ def model_footprint(model) -> dict:
         }
     else:
         out = {"kind": type(final).__name__}
+        if isinstance(getattr(model, "n_parameters", None), (int, np.integer)):
+            out["n_parameters"] = int(model.n_parameters)
     counter = _ByteCounter()
-    pickle.dump(model, counter, protocol=pickle.HIGHEST_PROTOCOL)
-    out["pickle_bytes"] = counter.n
+    try:
+        pickle.dump(model, counter, protocol=pickle.HIGHEST_PROTOCOL)
+        out["pickle_bytes"] = counter.n
+    except Exception:  # pickle raises whatever the object's own __reduce__ raises
+        out["pickle_bytes"] = None
     return out
 
 
@@ -249,12 +257,18 @@ def _to_tiers(proba: np.ndarray, level: str) -> np.ndarray:
 
 
 def _fit_predict(model_factory: Callable, X, y, fit_pos, predict_pos, n_classes: int):
-    """Fit a fresh model on ``fit_pos`` and predict ``predict_pos``, timing both steps."""
-    X_fit, y_fit, X_predict = X[fit_pos], y[fit_pos], X[predict_pos]
+    """Fit a fresh model on ``fit_pos`` and predict ``predict_pos``, timing both steps.
+
+    The rows to predict are read only after the fit rows have been released, so
+    that a memory-mapped pixel array never has both copies in memory at once.
+    """
     model = model_factory()
+    X_fit, y_fit = X[fit_pos], y[fit_pos]
     start = time.perf_counter()
     model.fit(X_fit, y_fit)
     fit_seconds = time.perf_counter() - start
+    del X_fit
+    X_predict = X[predict_pos]
     start = time.perf_counter()
     proba = predict_proba_aligned(model, X_predict, n_classes)
     predict_seconds = time.perf_counter() - start
