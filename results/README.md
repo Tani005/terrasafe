@@ -43,11 +43,11 @@ At the threshold that reaches 95% recall on the other folds. The last two column
 | Logistic regression | 94.9 [93.2, 95.1] | 2.5 [1.7, 3.6] | 42 [32, 48] | 64 / 98 | 5 of 29 |
 | Random forest | 94.7 [93.6, 95.1] | 2.5 [1.7, 3.6] | 41 [33, 48] | 74 / 97 | 4 of 29 |
 
-- Random forest minus logistic regression, paired over the same resampled windows: recall at 10% flagged +2.9 [+0.9, +5.1] points, AUPRC +0.009 [-0.012, +0.040], patches flagged at the target -0.1 [-2.6, +2.7] points.
+- Random forest minus logistic regression, paired over the same resampled windows: recall at 10% flagged +2.9 [+0.9, +5.1] points, AUPRC +0.009 [-0.012, +0.040], patches flagged for the target with thresholds tuned on the scored patches -0.1 [-2.6, +2.7] points.
 - Forward in time (fit on windows 0–23, threshold from 24–31, scored on 32–39): hazard recall 91% (logistic regression) and 84% (random forest) against a target of 95%, flagging 27% and 29% of the patches.
 - Without the 25,707 patches taken at a rover stop their model also trained on: recall 94.8% instead of 94.9% (logistic regression), 94.6% instead of 94.7% (random forest).
 - Size: logistic regression 256 parameters (1.0 kB); random forest 300 trees, 13.8 million nodes, about 221 MB at 16 bytes per node.
-- A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.26 million nodes (4.1 MB). Compact minus full forest: recall at 10% flagged -1.4 [-3.3, +0.1] points, AUPRC -0.016 [-0.030, -0.005], patches flagged at the target -0.8 [-2.9, +1.6] points.
+- A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.26 million nodes (4.1 MB). Compact minus full forest: recall at 10% flagged -1.4 [-3.3, +0.1] points, AUPRC -0.016 [-0.030, -0.005], patches flagged for the target with tuned thresholds -0.8 [-2.9, +1.6] points.
 - Logistic regression variants (AUPRC, recall at 10% flagged): predicting the three risk levels directly 0.179, 71%; fitting on every hazard patch and at most 20 others per image 0.198, 70%; as reported above 0.194, 71%.
 
 ![Hazard recall and share of patches flagged in each time window, at the threshold transferred from the other folds.](../report/figures/window_recall_cv5.png)

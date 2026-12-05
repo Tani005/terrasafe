@@ -81,7 +81,7 @@ def test_a_claim_without_its_facts_is_skipped_and_a_false_one_is_reported(gen, m
     monkeypatch.setattr(gen, "FACTS", {"a": 1.0})
     monkeypatch.setattr(gen, "CLAIMS", [("a is positive", lambda f: f["a"] > 0), ("a is large", lambda f: f["a"] > 5),
                                         ("b exists", lambda f: f["b"] > 0)])
-    assert gen.failed_claims() == (["a is large"], 2)
+    assert gen.failed_claims() == (["a is large"], ["b exists (no 'b')"])
 
 
 def test_load_runs_takes_one_reference_result_per_model_and_refuses_the_rest(gen, tmp_path):
@@ -133,9 +133,10 @@ def generated(gen, tmp_path_factory):
 
 def test_generator_runs_and_every_statement_of_the_report_still_holds(generated, gen):
     status, work = generated
-    failed, checked = gen.failed_claims()
+    failed, unchecked = gen.failed_claims()
     assert status == 0 and failed == [], f"statements of the report text that no longer hold: {failed}"
-    assert checked >= 10
+    # With every result in place, every statement has to be checked: a skipped one is a missing file or a wrong key.
+    assert unchecked == [], f"statements that could not be checked: {unchecked}"
     assert (work / "results" / "README.md").read_text().startswith("# Results so far")
 
 

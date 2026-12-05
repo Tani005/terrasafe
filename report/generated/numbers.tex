@@ -32,6 +32,7 @@
 \newcommand{\DevPatches}{591{,}209}
 \newcommand{\DevHazard}{6{,}471}
 \newcommand{\DevHazardShare}{1.09\%}
+\newcommand{\ChanceAuprc}{0.011} % AUPRC of a random score: the hazard share
 \newcommand{\PatchesPerImage}{64}
 \newcommand{\DevCandidates}{1{,}028{,}096}
 \newcommand{\DevKeptShare}{57.5\%}
@@ -237,6 +238,8 @@
 \newcommand{\ForwardCalibrationWindows}{24--31}
 \newcommand{\ForwardEvalWindows}{32--39}
 \newcommand{\ForwardHazard}{717}
+\newcommand{\LogregCvRecallOnForwardWindows}{85\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\ForestCvRecallOnForwardWindows}{85\%} % cross-validated recall on the windows the forward check scores
 \newcommand{\ForwardRichestWindow}{34}
 \newcommand{\ForwardRichestWindowHazard}{505} % hazard patches in the one evaluation window that holds the most
 \newcommand{\ForestMinusLogregAuprc}{$+0.009$ [$-0.012$, $+0.040$]}
@@ -283,6 +286,7 @@
 \newcommand{\LogregCapRecallAtTen}{70\%}
 \newcommand{\LogregCapFlagged}{42\%}
 \newcommand{\LogregCapRecall}{94.9\%}
+\newcommand{\LogregCapPerImage}{20}
 \newcommand{\LogregCapFitPatchesPerRound}{239{,}344} % patches a model is fitted on in one cross-validation round, on average
 \newcommand{\ForestCompactAuprc}{0.188}
 \newcommand{\ForestCompactRecallAtTen}{72\%}
@@ -304,6 +308,12 @@
 \newcommand{\CompactMinusLogregAuprc}{$-0.007$ [$-0.022$, $+0.020$]}
 \newcommand{\CompactMinusLogregRecallAtTen}{$+1.5$ [$-0.1$, $+3.2$]} % percentage points
 \newcommand{\CompactMinusLogregFlagged}{$-0.8$ [$-3.1$, $+2.0$]} % percentage points of patches flagged at the target recall
+\newcommand{\TierMinusLogregAuprc}{$-0.015$ [$-0.026$, $-0.007$]}
+\newcommand{\TierMinusLogregRecallAtTen}{$+0.4$ [$-0.2$, $+1.6$]} % percentage points
+\newcommand{\TierMinusLogregFlagged}{$-0.8$ [$-2.4$, $+0.1$]} % percentage points of patches flagged at the target recall
+\newcommand{\CapMinusLogregAuprc}{$+0.004$ [$-0.002$, $+0.011$]}
+\newcommand{\CapMinusLogregRecallAtTen}{$-0.6$ [$-0.9$, $+0.2$]} % percentage points
+\newcommand{\CapMinusLogregFlagged}{$+0.9$ [$-0.1$, $+1.7$]} % percentage points of patches flagged at the target recall
 \newcommand{\FastMinusLogregAuprc}{$-0.061$ [$-0.103$, $-0.026$]}
 \newcommand{\FastMinusLogregRecallAtTen}{$-3.6$ [$-5.6$, $-1.1$]} % percentage points
 \newcommand{\FastMinusLogregFlagged}{$+2.1$ [$-1.0$, $+4.9$]} % percentage points of patches flagged at the target recall
@@ -336,8 +346,11 @@
 \newcommand{\ForestTrainRuleAuprcMin}{0.203}
 \newcommand{\ForestTrainRuleAuprcMax}{0.204}
 \newcommand{\ForestTrainRuleRecallSpread}{0.5} % percentage points between the best and worst training rule, recall at 10% flagged
+\newcommand{\MatchedRuleShiftMin}{4} % points of recall at 10% flagged between the loosest and the strictest rule, smallest over the models
+\newcommand{\MatchedRuleShiftMax}{5}
 \newcommand{\ComputeCpu}{Apple M4}
 \newcommand{\ComputeTimedPatches}{2{,}048}
+\newcommand{\ComputeRepeats}{3} % passes over the timed patches; the fastest counts
 \newcommand{\FeatureMsPerPatch}{1.3}
 \newcommand{\FeatureMsPerFrame}{84.2}
 \newcommand{\FeatureMsHistogram}{0.02}
