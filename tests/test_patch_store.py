@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import types
+import weakref
 from types import SimpleNamespace
 
 import numpy as np
@@ -307,6 +308,30 @@ def test_materialize_pixels_that_fails_keeps_the_old_file_and_leaves_no_temporar
     # the old file is still vouched for by its sidecar, so it is still reused
     assert np.array_equal(ps.materialize_pixels(index.head(10), out, tmp_path / "nowhere", patch_size=P, n_jobs=1),
                           pixels[:10])
+
+
+@pytest.mark.parametrize("n_jobs", [1, 2])
+def test_a_failed_materialize_lets_go_of_the_map_before_it_removes_the_temporary_file(tiny, tmp_path, monkeypatch, n_jobs):
+    """Windows can neither delete nor replace a file that is still mapped, so the map must be gone by then."""
+    index, root, _ = tiny
+    maps, open_at_unlink = [], []
+    real_open, real_unlink = np.lib.format.open_memmap, type(tmp_path).unlink
+
+    def open_memmap(*args, **kwargs):
+        mapped = real_open(*args, **kwargs)
+        maps.append(weakref.ref(mapped))
+        return mapped
+
+    def unlink(self, *args, **kwargs):
+        if self.name.endswith(".tmp"):
+            open_at_unlink.append(any(ref() is not None for ref in maps))
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(ps.np.lib.format, "open_memmap", open_memmap)
+    monkeypatch.setattr(type(tmp_path), "unlink", unlink)
+    with pytest.raises(ValueError, match="outside"):
+        ps.materialize_pixels(index.head(60).assign(row=80), tmp_path / "pixels.npy", root, patch_size=P, n_jobs=n_jobs)
+    assert open_at_unlink == [False] and os.listdir(tmp_path) == []
 
 
 def test_materialize_pixels_checks_the_free_disk_space_first(tiny, tmp_path, monkeypatch):

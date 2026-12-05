@@ -29,6 +29,7 @@ import inspect
 import json
 import os
 import shutil
+import traceback
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -170,21 +171,19 @@ def _fill(out: np.ndarray, groups, jobs, n_jobs: int) -> None:
     """Put every image's patches into their rows of ``out``.
 
     Several workers here are threads, not processes: Pillow releases the
-    interpreter lock while it decodes a JPEG, and a thread writes straight into
-    ``out``, where a process would first have to send its pixels back.
+    interpreter lock while it decodes a JPEG, and a thread can hand its patches
+    over without copying them between processes. The workers only decode; this
+    thread does the writing. No worker therefore holds ``out``, which matters
+    when ``out`` is a memory map that has to be let go after an error.
     """
-
-    def store(item) -> None:
-        positions, job = item
-        out[positions] = _process_image(job)
-
     if n_jobs == 1:
-        for item in zip(groups, jobs):
-            store(item)
+        for positions, job in zip(groups, jobs):
+            out[positions] = _process_image(job)
         return
     with ThreadPoolExecutor(n_jobs) as pool:
-        for _ in pool.map(store, zip(groups, jobs)):  # reading the results raises the first error and cancels the rest
-            pass
+        # reading the results raises the first error and cancels the rest
+        for positions, patches in zip(groups, pool.map(_process_image, jobs)):
+            out[positions] = patches
 
 
 def load_patches(
@@ -264,8 +263,13 @@ def materialize_pixels(
         try:
             _fill(pixels, groups, jobs, n_jobs)
             pixels.flush()
+        except BaseException as error:
+            # The frames of the traceback still hold the map, and Windows can neither delete nor replace a
+            # file that is mapped. Clearing them lets the map go before the temporary file is removed.
+            traceback.clear_frames(error.__traceback__)
+            raise
         finally:
-            del pixels  # also after an error: Windows cannot remove a temporary file that is still mapped
+            del pixels
         sidecar.unlink(missing_ok=True)  # the old sidecar must not vouch for the file about to take its place
     with _replacing(sidecar) as tmp:
         tmp.write_text(json.dumps({"key": key, "n": len(index), "patch_size": int(patch_size)}, indent=2) + "\n")
