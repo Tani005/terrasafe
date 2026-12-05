@@ -132,7 +132,7 @@ The first run computes the 42 handcrafted features of all 601,829 patches (about
 | `src/features.py` | The feature set of the proposal: 16-bin intensity histogram, four intensity moments, Sobel and Canny statistics, uniform LBP histogram, GLCM properties at two distances. 42 numbers per patch. |
 | `src/metrics.py` | Confusion matrices, the hazard precision-recall curve, operating points, bootstrap intervals, paired comparison of two models. |
 | `src/classical.py` | Logistic regression and random forest with class weighting, the three evaluation protocols, model size. |
-| `scripts/train_classical.py` | Command line for the above. `--level tier`, `--feature-groups`, `--cap-per-image` and `--set KEY=VALUE` run variants. |
+| `scripts/train_classical.py` | Command line for the above. `--level tier`, `--feature-groups`, `--cap-per-image` and `--set KEY=VALUE` run variants; give a variant a `--tag` so that it gets its own result file. A run whose settings differ from an existing result file of the same name is refused before anything is fitted, unless `--overwrite` is given. |
 | `scripts/compare_models.py` | Paired comparison of two models from their stored held-out predictions. |
 
 ### How models are scored
@@ -227,7 +227,8 @@ import classical, patch_store
 from patch_index import load_index
 
 index, _, _ = load_index("artifacts/patch_dataset")
-pixels = patch_store.materialize_pixels(index, "artifacts/cache/pixels.npy")   # uint8 [601829, 128, 128], 9.9 GB, memory-mapped
+# uint8 [601829, 128, 128], memory-mapped. Written once (9.9 GB, several minutes); later calls reuse the file.
+pixels = patch_store.materialize_pixels(index, "artifacts/cache/pixels.npy")
 fit_rows = patch_store.cap_per_image(index, 20)       # the proposal's rule: every hazard patch, at most 20 others per image
 
 class CnnModel:
@@ -257,6 +258,13 @@ After that:
   sensitivity.save_result(grid, "results/sensitivity")
   ```
 - For the recall-versus-compute figure, add one row to `results/recall_vs_compute.csv`: `cnn`, recall at 10% flagged, milliseconds per 64-patch frame on one thread, size in bytes.
+
+What the wrapper has to do, and what a run costs:
+
+- `predict_proba` must return probabilities (apply the softmax): rows that do not sum to 1 are refused.
+- Each fit reads its rows from the memory-mapped file into memory, and the scored rows after the fit: about 3.9 GB and then 2 GB per cross-validation round with the cap above, twice that without it.
+- Give the model an `n_parameters` attribute and it is recorded with the result.
+- `run_cv` returns after the fifth fit and nothing is saved before that, so try the wrapper first on a small fit: `classical.run_split(CnnModel, pixels, index, name="cnn-smoke", fit_positions=fit_rows[::100], n_boot=0)`.
 
 `notebooks/quickstart.ipynb` walks through loading the data, looking at patches and a quick baseline, on Colab or a laptop.
 
