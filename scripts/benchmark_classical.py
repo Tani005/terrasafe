@@ -16,18 +16,19 @@ of the five feature groups is charged for those three.
 
 The CSV has the columns model, recall_at_10 (hazard recall with 10% of the
 patches flagged, from the cross-validation), latency_ms (per frame, features
-included) and size_bytes. Rows of other models already in the file are kept,
-so a CNN benchmark adds its own row with the same four columns.
+included) and size_bytes. The rows of the classical models are replaced by
+those of this run, so they always describe one run; rows of other models (the
+CNN adds its own row with the same four columns) are kept.
 
 These are wall-clock times of scikit-image and scikit-learn code on whatever
 machine runs the script. They rank the models by cost; they do not predict
-flight hardware. Run on a machine that is doing nothing else.
+flight hardware. Run on a machine that is doing nothing else: the fastest of
+the passes is reported and every pass is recorded, so a disturbed run shows.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import platform
 import subprocess
@@ -86,19 +87,19 @@ def frames_of(rows: np.ndarray, frame: int) -> np.ndarray:
     return rows[: n_frames * frame].reshape(n_frames, frame, rows.shape[1])
 
 
-def time_prediction(model, frames: np.ndarray, repeats: int = 3) -> float:
-    """Milliseconds to score one frame on one thread: best of ``repeats`` passes over ``frames``."""
+def time_prediction(model, frames: np.ndarray, repeats: int = 3) -> list[float]:
+    """Milliseconds to score one frame on one thread, for each of ``repeats`` passes over ``frames``."""
     if hasattr(model, "n_jobs"):
         model.n_jobs = 1  # a forest predicts with one worker per core unless told otherwise
-    best = math.inf
+    passes = []
     with threadpool_limits(limits=1):
         model.predict_proba(frames[0])  # first call pays for imports and caches
         for _ in range(repeats):
             start = time.perf_counter()
             for frame in frames:
                 model.predict_proba(frame)
-            best = min(best, time.perf_counter() - start)
-    return 1e3 * best / len(frames)
+            passes.append(1e3 * (time.perf_counter() - start) / len(frames))
+    return passes
 
 
 def model_factory(result: dict, jobs: int | None):
@@ -127,11 +128,20 @@ def recall_at(result: dict, share: float = 0.10) -> float | None:
     return next((b["recall"] for b in result["eval"]["budgets"] if abs(b["alert_rate"] - share) < 1e-9), None)
 
 
+def is_classical(name: str) -> bool:
+    """Whether a model name belongs to this script: a classical model or a tagged variant of one."""
+    return str(name).split("-")[0] in classical.MODELS
+
+
 def merge_rows(path: Path, rows: pd.DataFrame) -> pd.DataFrame:
-    """``rows`` written to ``path``, replacing rows of the same models and keeping everyone else's."""
+    """``rows`` written to ``path`` in place of every classical model's row; rows of other models are kept.
+
+    The classical rows in the file then all come from one run, the one
+    results/compute/classical.json describes.
+    """
     if path.exists():
         kept = pd.read_csv(path)
-        rows = pd.concat([kept[~kept["model"].isin(rows["model"])], rows], ignore_index=True)
+        rows = pd.concat([kept[~kept["model"].map(is_classical)], rows], ignore_index=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows.to_csv(path, index=False)
     return rows
@@ -161,9 +171,20 @@ def main(argv=None) -> int:
     import features
     import patch_store
 
-    runs = [json.loads(Path(p).read_text()) for p in args.runs if Path(p).is_file()]
+    runs = []
+    for path in map(Path, args.runs):
+        if not path.is_file():
+            print(f"note: {path} does not exist and is left out")
+            continue
+        result = json.loads(path.read_text())
+        selection = result.get("fit_selection") or {}
+        subset = {key: selection[key] for key in ("cap_per_image", "max_fit_rows") if selection.get(key) is not None}
+        if subset:  # refitting on the whole training split would time another model under this one's name
+            print(f"note: {result['name']} was fitted on a subset of the rows ({subset}) and is left out")
+            continue
+        runs.append(result)
     if not runs:
-        parser.error("none of the --runs files exist (run scripts/train_classical.py --protocol cv first)")
+        parser.error("none of the --runs files can be timed (run scripts/train_classical.py --protocol cv first)")
 
     index, _, manifest = patch_index.load_index(args.artifacts)
     patch_size = manifest["params"]["patch_size"]
@@ -197,7 +218,8 @@ def main(argv=None) -> int:
         start = time.perf_counter()
         model.fit(X_model[is_train], y[is_train])
         fit_seconds = time.perf_counter() - start
-        predict_ms = time_prediction(model, frames_of(X_model[timed], frame), args.repeats)
+        passes = time_prediction(model, frames_of(X_model[timed], frame), args.repeats)
+        predict_ms = min(passes)
         footprint = classical.model_footprint(model)
         size = footprint.get("bytes_float32", footprint.get("bytes_estimate", footprint["pickle_bytes"]))
         latency = features_ms + predict_ms
@@ -205,7 +227,8 @@ def main(argv=None) -> int:
                        "feature_groups": groups, "n_features": int(X_model.shape[1]),
                        "n_fit": int(is_train.sum()), "fit_seconds": fit_seconds, "footprint": footprint,
                        "size_bytes": size, "feature_ms_per_frame": features_ms, "predict_ms_per_frame": predict_ms,
-                       "latency_ms_per_frame": latency, "recall_at_10": recall_at(result)})
+                       "predict_ms_per_frame_passes": passes, "latency_ms_per_frame": latency,
+                       "recall_at_10": recall_at(result)})
         rows.append({"model": result["name"], "recall_at_10": recall_at(result), "latency_ms": latency,
                      "size_bytes": size})
         print(f"  {result['name']:<20s} {X_model.shape[1]:2d} features | features {features_ms:6.1f} + predict "

@@ -38,10 +38,11 @@ def test_time_prediction_runs_the_forest_on_one_worker(bench):
     rng = np.random.default_rng(0)
     X, y = rng.normal(size=(200, 5)), rng.integers(0, 3, size=200)
     forest = RandomForestClassifier(n_estimators=5, n_jobs=4, random_state=0).fit(X, y)
-    ms = bench.time_prediction(forest, bench.frames_of(X, 16), repeats=2)
-    assert forest.n_jobs == 1 and 0 < ms < 1000
+    passes = bench.time_prediction(forest, bench.frames_of(X, 16), repeats=2)
+    assert forest.n_jobs == 1 and len(passes) == 2 and all(0 < ms < 1000 for ms in passes)
     linear = LogisticRegression(max_iter=200).fit(X, y)
-    assert 0 < bench.time_prediction(linear, bench.frames_of(X, 16), repeats=1) < 1000
+    (only,) = bench.time_prediction(linear, bench.frames_of(X, 16), repeats=1)
+    assert 0 < only < 1000
 
 
 def test_model_factory_rebuilds_the_evaluated_configuration(bench):
@@ -70,18 +71,21 @@ def test_recall_at_reads_the_alert_budget(bench):
     assert bench.recall_at(result, 0.2) is None
 
 
-def test_merge_rows_replaces_its_own_models_and_keeps_the_others(bench, tmp_path):
+def test_merge_rows_replaces_the_classical_rows_and_keeps_the_others(bench, tmp_path):
     path = tmp_path / "results" / "recall_vs_compute.csv"
     first = pd.DataFrame([{"model": "logreg", "recall_at_10": 0.70, "latency_ms": 190.0, "size_bytes": 1024},
+                          {"model": "rf-compact", "recall_at_10": 0.72, "latency_ms": 200.0, "size_bytes": 4e6},
                           {"model": "cnn", "recall_at_10": 0.90, "latency_ms": 40.0, "size_bytes": 400000}])
     bench.merge_rows(path, first)
     again = pd.DataFrame([{"model": "logreg", "recall_at_10": 0.71, "latency_ms": 188.0, "size_bytes": 1024},
                           {"model": "rf", "recall_at_10": 0.74, "latency_ms": 300.0, "size_bytes": 2e8}])
     merged = bench.merge_rows(path, again)
+    # the classical rows all come from the last run: rf-compact was not timed in it, so its old row is gone
     assert merged["model"].tolist() == ["cnn", "logreg", "rf"]
     on_disk = pd.read_csv(path)
     assert on_disk.set_index("model").loc["logreg", "latency_ms"] == 188.0
     assert on_disk.set_index("model").loc["cnn", "recall_at_10"] == 0.90
+    assert [bench.is_classical(name) for name in ("logreg", "rf-compact", "cnn", "cnn-small")] == [True, True, False, False]
 
 
 def test_machine_description_names_no_computer_or_user(bench):
@@ -123,11 +127,13 @@ def test_cli_times_the_models_of_the_given_results(bench, tiny_index, tiny_artif
                                               time_feature_groups=lambda patches, repeats: dict(timings)))
 
     runs = []
-    for name, params, chosen in (("logreg", {"max_iter": 200}, None), ("rf-compact", {"n_estimators": 5, "max_depth": 3}, None),
-                                 ("logreg-fast", {"max_iter": 200}, ["glcm", "histogram"])):
+    for name, params, chosen, cap in (("logreg", {"max_iter": 200}, None, None),
+                                      ("rf-compact", {"n_estimators": 5, "max_depth": 3}, None, None),
+                                      ("logreg-fast", {"max_iter": 200}, ["glcm", "histogram"], None),
+                                      ("rf-cap20", {"n_estimators": 5}, None, 20)):
         path = tmp_path / f"{name}__cv5.json"
         path.write_text(json.dumps({"name": name, "level": "terrain", "hazard_threshold": 0.2, "params": params,
-                                    "fit_selection": {"feature_groups": chosen},
+                                    "fit_selection": {"feature_groups": chosen, "cap_per_image": cap},
                                     "eval": {"budgets": [{"alert_rate": 0.1, "recall": 0.7}]}}))
         runs.append(str(path))
     out, csv = tmp_path / "compute", tmp_path / "recall_vs_compute.csv"
@@ -154,4 +160,9 @@ def test_cli_times_the_models_of_the_given_results(bench, tiny_index, tiny_artif
     table = pd.read_csv(csv)
     assert table.columns.tolist() == bench.CSV_COLUMNS
     assert table["model"].tolist() == ["logreg", "rf-compact", "logreg-fast"]
-    assert "ms per frame" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "ms per frame" in printed
+    # what cannot be timed faithfully is named, not timed under the wrong name or dropped in silence
+    assert "missing.json does not exist and is left out" in printed
+    assert "rf-cap20 was fitted on a subset of the rows ({'cap_per_image': 20}) and is left out" in printed
+    assert all(len(model["predict_ms_per_frame_passes"]) == 1 for model in measured["models"])
