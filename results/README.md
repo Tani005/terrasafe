@@ -76,9 +76,9 @@ Logistic regression under the same cross-validation, on each feature group alone
 |---|---|---|---|---|---|---|
 | Intensity histogram | 16 | 0.02 | 0.042 | 42 | 0.177 | 69 |
 | Intensity moments | 4 | 0.03 | 0.116 | 62 | 0.197 | 70 |
-| Gradient and edges | 4 | 0.68 | 0.026 | 27 | 0.187 | 71 |
+| Gradient and edges | 4 | 0.65 | 0.026 | 27 | 0.187 | 71 |
 | Local binary patterns | 10 | 0.44 | 0.081 | 52 | 0.137 | 68 |
-| Co-occurrence matrix | 8 | 0.14 | 0.063 | 49 | 0.187 | 69 |
+| Co-occurrence matrix | 8 | 0.13 | 0.063 | 49 | 0.187 | 69 |
 | All five groups | 42 | 1.3 | 0.194 | 71 | – | – |
 
 ## Hazard rule
@@ -104,11 +104,11 @@ One thread of a laptop (Apple M4), scikit-image features and scikit-learn models
 
 | Model | Inputs | Size | Milliseconds per frame: Features | Milliseconds per frame: Model | Milliseconds per frame: Total | Recall (%) |
 |---|---|---|---|---|---|---|
-| Logistic regression | 42 | 1.0 kB | 84.2 | 0.10 | 84.3 | 71 |
-| … without gradient features | 38 | 928 bytes | 40.2 | 0.10 | 40.3 | 71 |
-| … fast features only | 28 | 688 bytes | 11.8 | 0.10 | 11.9 | 67 |
-| Random forest | 42 | 221 MB | 84.2 | 14.1 | 98.3 | 74 |
-| Compact forest | 42 | 4.1 MB | 84.2 | 2.1 | 86.3 | 72 |
+| Logistic regression | 42 | 1.0 kB | 83.6 | 0.10 | 83.7 | 71 |
+| … without gradient features | 38 | 928 bytes | 40.0 | 0.11 | 40.1 | 71 |
+| … fast features only | 28 | 688 bytes | 11.7 | 0.10 | 11.8 | 67 |
+| Random forest | 42 | 221 MB | 83.6 | 13.0 | 96.5 | 74 |
+| Compact forest | 42 | 4.1 MB | 83.6 | 2.0 | 85.5 | 72 |
 
 ![Hazard recall at 10% of patches flagged against latency and size.](../report/figures/recall_vs_compute.png)
 
