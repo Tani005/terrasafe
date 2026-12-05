@@ -1,0 +1,163 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "architecture": "arm64",
+    "system": "Darwin",
+    "cores": 10,
+    "python": "3.13.5",
+    "numpy": "2.1.3",
+    "scikit_learn": "1.6.1",
+    "scikit_image": "0.25.0"
+  },
+  "threads": 1,
+  "patch_size": 128,
+  "patches_per_frame": 64,
+  "n_timed_patches": 2048,
+  "repeats": 3,
+  "feature_ms_per_patch": {
+    "histogram": 0.02385465526799635,
+    "moments": 0.025417826151397094,
+    "gradient": 0.6793782548868421,
+    "lbp": 0.44376220705544256,
+    "glcm": 0.1352294106595764,
+    "total": 1.3157952880931134
+  },
+  "feature_ms_per_frame": 84.21089843795926,
+  "models": [
+    {
+      "name": "logreg",
+      "level": "terrain",
+      "params": {},
+      "feature_groups": [
+        "histogram",
+        "moments",
+        "gradient",
+        "lbp",
+        "glcm"
+      ],
+      "n_features": 42,
+      "n_fit": 468097,
+      "fit_seconds": 11.274579708988313,
+      "footprint": {
+        "kind": "logreg",
+        "n_parameters": 256,
+        "bytes_float32": 1024,
+        "pickle_bytes": 3515
+      },
+      "size_bytes": 1024,
+      "feature_ms_per_frame": 84.21089843795926,
+      "predict_ms_per_frame": 0.10446615669934545,
+      "latency_ms_per_frame": 84.3153645946586,
+      "recall_at_10": 0.7076031525266584
+    },
+    {
+      "name": "logreg-no-gradient",
+      "level": "terrain",
+      "params": {},
+      "feature_groups": [
+        "histogram",
+        "moments",
+        "lbp",
+        "glcm"
+      ],
+      "n_features": 38,
+      "n_fit": 468097,
+      "fit_seconds": 12.728627375036012,
+      "footprint": {
+        "kind": "logreg",
+        "n_parameters": 232,
+        "bytes_float32": 928,
+        "pickle_bytes": 3291
+      },
+      "size_bytes": 928,
+      "feature_ms_per_frame": 40.20890234460239,
+      "predict_ms_per_frame": 0.10053646838059649,
+      "latency_ms_per_frame": 40.30943881298299,
+      "recall_at_10": 0.7051460361613352
+    },
+    {
+      "name": "logreg-fast",
+      "level": "terrain",
+      "params": {},
+      "feature_groups": [
+        "histogram",
+        "moments",
+        "glcm"
+      ],
+      "n_features": 28,
+      "n_fit": 468097,
+      "fit_seconds": 9.090227750013582,
+      "footprint": {
+        "kind": "logreg",
+        "n_parameters": 172,
+        "bytes_float32": 688,
+        "pickle_bytes": 2731
+      },
+      "size_bytes": 688,
+      "feature_ms_per_frame": 11.80812109305407,
+      "predict_ms_per_frame": 0.10108984315593261,
+      "latency_ms_per_frame": 11.909210936210002,
+      "recall_at_10": 0.6717663421418637
+    },
+    {
+      "name": "rf",
+      "level": "terrain",
+      "params": {},
+      "feature_groups": [
+        "histogram",
+        "moments",
+        "gradient",
+        "lbp",
+        "glcm"
+      ],
+      "n_features": 42,
+      "n_fit": 468097,
+      "fit_seconds": 99.61814599996433,
+      "footprint": {
+        "kind": "rf",
+        "n_trees": 300,
+        "n_nodes": 13782998,
+        "max_depth": 58,
+        "bytes_estimate": 220527968,
+        "pickle_bytes": 1323263704
+      },
+      "size_bytes": 220527968,
+      "feature_ms_per_frame": 84.21089843795926,
+      "predict_ms_per_frame": 14.119722656687372,
+      "latency_ms_per_frame": 98.33062109464663,
+      "recall_at_10": 0.7362076958738989
+    },
+    {
+      "name": "rf-compact",
+      "level": "terrain",
+      "params": {
+        "n_estimators": 100,
+        "max_depth": 12,
+        "min_samples_leaf": 50
+      },
+      "feature_groups": [
+        "histogram",
+        "moments",
+        "gradient",
+        "lbp",
+        "glcm"
+      ],
+      "n_features": 42,
+      "n_fit": 468097,
+      "fit_seconds": 21.521404333994724,
+      "footprint": {
+        "kind": "rf",
+        "n_trees": 100,
+        "n_nodes": 258448,
+        "max_depth": 12,
+        "bytes_estimate": 4135168,
+        "pickle_bytes": 24844004
+      },
+      "size_bytes": 4135168,
+      "feature_ms_per_frame": 84.21089843795926,
+      "predict_ms_per_frame": 2.061591125311679,
+      "latency_ms_per_frame": 86.27248956327094,
+      "recall_at_10": 0.722144954411992
+    }
+  ]
+}
