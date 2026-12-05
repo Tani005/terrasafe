@@ -261,9 +261,11 @@ def materialize_pixels(
         raise OSError(f"{out_path} needs {needed:,} bytes but only {free:,} are free on that disk")
     with _replacing(out_path) as tmp:
         pixels = np.lib.format.open_memmap(tmp, mode="w+", dtype=np.uint8, shape=shape)
-        _fill(pixels, groups, jobs, n_jobs)
-        pixels.flush()
-        del pixels
+        try:
+            _fill(pixels, groups, jobs, n_jobs)
+            pixels.flush()
+        finally:
+            del pixels  # also after an error: Windows cannot remove a temporary file that is still mapped
         sidecar.unlink(missing_ok=True)  # the old sidecar must not vouch for the file about to take its place
     with _replacing(sidecar) as tmp:
         tmp.write_text(json.dumps({"key": key, "n": len(index), "patch_size": int(patch_size)}, indent=2) + "\n")
