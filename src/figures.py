@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from pathlib import Path
 from typing import NamedTuple
 
@@ -45,7 +46,10 @@ from matplotlib.transforms import IdentityTransform
 
 from labels import HAZARD, TIERS
 
-matplotlib.use("Agg")  # figures go to files; nothing is shown on screen
+# Scripts write figures to files, on machines that may have no display. In a notebook the inline backend
+# is left alone, so that a figure returned here shows under its cell and the reader's own plots keep working.
+if "ipykernel" not in sys.modules:
+    matplotlib.use("Agg")
 
 SINGLE_COLUMN = 3.4  # figure widths in inches
 DOUBLE_COLUMN = 7.0
