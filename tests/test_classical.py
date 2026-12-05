@@ -749,6 +749,16 @@ def feature_modules(monkeypatch):
     store, features = types.ModuleType("patch_store"), types.ModuleType("features")
     store.compute_features, store.cap_per_image = compute_features, cap_per_image
     features.extract_features, features.FEATURE_NAMES = extract_features, [f"synthetic_{i}" for i in range(6)]
+    features.FEATURE_GROUPS = {"first": features.FEATURE_NAMES[:2], "second": features.FEATURE_NAMES[2:]}
+
+    def group_columns(*groups):
+        unknown = [group for group in groups if group not in features.FEATURE_GROUPS]
+        if unknown:
+            raise KeyError(f"unknown feature groups {unknown}")
+        return np.array([i for i, name in enumerate(features.FEATURE_NAMES)
+                         if any(name in features.FEATURE_GROUPS[group] for group in groups)])
+
+    features.group_columns = group_columns
     monkeypatch.setitem(sys.modules, "patch_store", store)
     monkeypatch.setitem(sys.modules, "features", features)
     return calls
@@ -940,6 +950,42 @@ def test_scores_that_are_not_probabilities_are_refused(data):
         classical.run_split(partial(Logits, max_iter=300), X, index, name="logits", n_boot=0)
 
 
+def test_cli_refuses_a_conflicting_run_before_it_fits_anything(data, tiny_artifacts, feature_modules, tmp_path,
+                                                             monkeypatch, capsys):
+    """A refused cross-validation must leave the result and its stored predictions as they were, and cost no fit."""
+    index, X = data
+    cache = tmp_path / "cache" / "features.npy"
+    cache.parent.mkdir()
+    np.save(cache, X)
+    out, held_out = tmp_path / "results", tmp_path / "held_out"
+    common = ["--artifacts", str(tiny_artifacts), "--features-cache", str(cache), "--out", str(out), "--n-boot", "0",
+              "--predictions", str(held_out), "--models", "logreg", "--protocol", "cv"]
+    cli = load_cli()
+    assert cli.main(common + ["--jobs", "1"]) == 0
+    result, predictions = (out / "logreg__cv5.json").read_bytes(), (held_out / "logreg__cv5.npz").read_bytes()
+    stored = classical.load_predictions(held_out / "logreg__cv5.npz")
+    assert stored["settings"]["name"] == "logreg" and stored["settings"]["protocol"] == "cv5"
+    assert stored["settings"]["hazard_threshold"] == 0.2 and stored["settings"]["level"] == "terrain"
+
+    fits = []
+    real = classical.MODELS["logreg"]
+    monkeypatch.setitem(classical.MODELS, "logreg", lambda **params: fits.append(params) or real(**params))
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main(common + ["--level", "tier", "--max-fit-rows", "100"])
+    assert "other settings (level, fit_selection)" in capsys.readouterr().err
+    assert fits == []  # refused before the first fit
+    assert (out / "logreg__cv5.json").read_bytes() == result
+    assert (held_out / "logreg__cv5.npz").read_bytes() == predictions
+
+    # The number of workers and the order in which feature groups are typed are not settings.
+    assert cli.main(common + ["--jobs", "2"]) == 0 and len(fits) == 5
+    groups = list(sys.modules["features"].FEATURE_GROUPS)[:2]
+    assert cli.main(common + ["--tag", "two", "--feature-groups", *groups]) == 0
+    assert cli.main(common + ["--tag", "two", "--feature-groups", *reversed(groups)]) == 0
+    assert metrics.load_json(out / "logreg-two__cv5.json")["fit_selection"]["feature_groups"] == groups
+
+
 def test_model_footprint_of_a_model_that_cannot_be_pickled():
     class Network:
         n_parameters = 123456
@@ -970,3 +1016,18 @@ def test_rows_to_predict_are_read_only_after_the_fit(data):
     classical.run_split(partial(Model, max_iter=300), X.view(Logged), index, name="logged", n_boot=0)
     n_train, n_val = len(rows(index, "train")), len(rows(index, "val"))
     assert log == [f"read {n_train} rows", "fit", f"read {n_val} rows"]
+
+
+def test_stored_predictions_say_which_run_they_belong_to(tmp_path):
+    predictions = {"positions": np.arange(4), "tier_proba": np.full((4, 3), 1 / 3)}
+    result = {"name": "cnn", "protocol": "cv5", "level": "terrain", "hazard_threshold": 0.2, "target_recall": 0.95,
+              "params": {"width": np.int64(32)}, "n_features": 128, "fit_selection": None, "eval": {"n": 4}}
+    loaded = classical.load_predictions(classical.save_predictions(predictions, tmp_path / "cnn__cv5.npz", result))
+    assert loaded["settings"] == {"name": "cnn", "protocol": "cv5", "level": "terrain", "hazard_threshold": 0.2,
+                                  "target_recall": 0.95, "params": {"width": 32}, "n_features": 128,
+                                  "fit_selection": None}
+    assert np.array_equal(loaded["positions"], predictions["positions"])
+    bare = classical.load_predictions(classical.save_predictions(predictions, tmp_path / "bare.npz"))
+    assert bare["settings"] == {} and np.array_equal(bare["tier_proba"], predictions["tier_proba"])
+    np.savez_compressed(tmp_path / "old.npz", **predictions)  # a file written before settings were stored
+    assert classical.load_predictions(tmp_path / "old.npz")["settings"] == {}

@@ -10,7 +10,10 @@ threshold picked on one set of images is applied to another.
 Patches are not independent: patches of one image tend to be right or wrong
 together, and so do images taken from one rover stop. The confidence intervals
 therefore resample whole groups (a cluster bootstrap). The caller chooses the
-group; the rover stop is the sensible default for this data.
+group. For this data use ``patch_index.bootstrap_groups``: the time window,
+which is the unit the split and the folds were drawn in, and the image for
+test rows, which have no window. Rover stops or images as groups give
+intervals about half as wide, too narrow to set next to the reported ones.
 
 A bootstrap cannot say anything when the hazard patches sit in a handful of
 groups (the expert test set has all of its hazard patches in one image). In that
@@ -680,15 +683,41 @@ def check_probabilities(proba, source: str = "the model") -> np.ndarray:
     return proba
 
 
+def _settings(result: dict, keys) -> dict:
+    """The settings ``keys`` of a result as they read after a JSON round trip, without the number of workers."""
+    settings = json.loads(json.dumps(to_jsonable({key: result.get(key) for key in keys}), allow_nan=False))
+    if isinstance(settings.get("params"), dict):  # n_jobs changes how fast a model is fitted, not what it is
+        settings["params"] = {key: value for key, value in settings["params"].items() if key != "n_jobs"}
+    return settings
+
+
 def differing_settings(saved: dict, result: dict, keys) -> list[str]:
     """Those of ``keys`` on which a result read back from disk and a new result disagree.
 
     Used before a result file is replaced: a rerun with the same settings may
     overwrite it, a run with other settings (another label level, a subset of
-    the rows, other model parameters) should not do so unnoticed.
+    the rows, other model parameters) should not do so unnoticed. ``n_jobs``
+    among the model parameters is not counted.
     """
-    new = json.loads(json.dumps(to_jsonable({key: result.get(key) for key in keys}), allow_nan=False))
-    return [key for key in keys if saved.get(key) != new[key]]
+    old, new = _settings(saved, keys), _settings(result, keys)
+    return [key for key in keys if old[key] != new[key]]
+
+
+def refuse_other_settings(path, result: dict, keys, *, overwrite: bool = False) -> None:
+    """Raise FileExistsError if ``path`` holds a result whose settings ``keys`` differ from those of ``result``.
+
+    ``result`` needs to hold the settings only, so this can run before any
+    model is fitted. Nothing is raised for a missing file, for equal settings
+    (a rerun) or with ``overwrite``.
+    """
+    path = Path(path)
+    if overwrite or not path.exists():
+        return
+    differing = differing_settings(load_json(path), result, keys)
+    if differing:
+        raise FileExistsError(
+            f"{path} holds a result with other settings ({', '.join(differing)}). Give this run its own name "
+            "(--tag on the command line) or pass overwrite=True (--overwrite) to replace it.")
 
 
 def save_json(obj, path) -> Path:

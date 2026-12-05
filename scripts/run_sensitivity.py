@@ -31,6 +31,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import labels  # noqa: E402
+import metrics  # noqa: E402
 import patch_index  # noqa: E402
 import sensitivity  # noqa: E402
 
@@ -152,15 +153,27 @@ def main(argv=None) -> int:
         fit_positions = cache(lambda threshold: fit_rows(index, threshold, args.cap_per_image, args.max_fit_rows,
                                                          splits=splits))
     n_classes = len(sensitivity.LEVELS[args.level])
+    defaults = inspect.signature(sensitivity.run_sensitivity).parameters
+    fit_selection = {"cap_per_image": args.cap_per_image, "max_fit_rows": args.max_fit_rows}
+    names = {name: name if args.tag is None else f"{name}-{args.tag}" for name in models}
+    # Before any model is fitted: a run that would be refused at the end should not cost its fits first.
+    for name in models:
+        planned = dict(protocol="split" if args.protocol == "split" else f"cv{defaults['n_folds'].default}",
+                       level=args.level, thresholds=list(thresholds), reference=defaults["reference"].default,
+                       target_recall=defaults["target_recall"].default, params=params[name],
+                       n_features=int(X.shape[1]), fit_selection=fit_selection)
+        try:
+            metrics.refuse_other_settings(sensitivity.result_path(args.out, names[name]), planned,
+                                          sensitivity.RESULT_SETTINGS, overwrite=args.overwrite)
+        except FileExistsError as error:
+            parser.error(str(error))
     for name in models:
         factory = partial(classical.MODELS[name], **params[name])
         result = sensitivity.run_sensitivity(
             sensitivity.sklearn_fit_predict(factory, X, n_classes), index, thresholds=thresholds, level=args.level,
-            protocol=args.protocol, fit_positions=fit_positions, n_boot=args.n_boot,
-            name=name if args.tag is None else f"{name}-{args.tag}",
+            protocol=args.protocol, fit_positions=fit_positions, n_boot=args.n_boot, name=names[name],
         )
-        result.update(params=params[name], n_features=int(X.shape[1]),
-                      fit_selection={"cap_per_image": args.cap_per_image, "max_fit_rows": args.max_fit_rows})
+        result.update(params=params[name], n_features=int(X.shape[1]), fit_selection=fit_selection)
         try:
             path = sensitivity.save_result(result, args.out, overwrite=args.overwrite)
         except FileExistsError as error:

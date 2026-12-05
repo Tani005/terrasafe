@@ -50,9 +50,14 @@ def main(argv=None) -> int:
     if missing:
         parser.error(f"no stored predictions at {', '.join(missing)} (run scripts/train_classical.py --protocol cv)")
     index, _, _ = patch_index.load_index(args.artifacts)
-    comparison = classical.compare_models(index, *(classical.load_predictions(path) for path in files),
-                                          hazard_threshold=args.hazard_threshold, n_boot=args.n_boot)
-    comparison.update(a=args.a, b=args.b, protocol="compare")
+    stored = [classical.load_predictions(path) for path in files]
+    for name, predictions in zip((args.a, args.b), stored):
+        rule = predictions["settings"].get("hazard_threshold")
+        if rule is not None and rule != args.hazard_threshold:
+            print(f"note: {name} was trained with the hazard rule {rule:g} and is scored here against {args.hazard_threshold:g}")
+    comparison = classical.compare_models(index, *stored, hazard_threshold=args.hazard_threshold, n_boot=args.n_boot)
+    comparison.update(a=args.a, b=args.b, protocol="compare", hazard_threshold=args.hazard_threshold,
+                      settings={name: predictions["settings"] for name, predictions in zip((args.a, args.b), stored)})
     metrics.save_json(comparison, Path(args.out) / f"{args.a}_vs_{args.b}__compare.json")
     print(describe(args.a, args.b, comparison))
     return 0

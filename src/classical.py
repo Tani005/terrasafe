@@ -34,13 +34,20 @@ that reads pixels. Anything with ``fit``, ``predict_proba`` and ``classes_``
 can be run through the same protocols, which is how the CNN is meant to plug
 in. Rows are addressed by position, never by ``patch_id``.
 
-Timings (``fit_seconds``, ``predict_seconds``) are wall-clock times of the
-classifier alone, on features that are already computed. The logistic
-regression is fitted on one thread; the forest uses as many cores as its
-``n_jobs`` allows. Feature extraction is timed separately.
+Timings (``fit_seconds``, ``predict_seconds``, ``predict_ms_per_1k``) are
+wall-clock times of the classifier alone, on features that are already
+computed and in whole batches. The logistic regression is fitted on one
+thread; the forest fits and predicts on as many cores as its ``n_jobs``
+allows. They are not the single-thread latency per frame, which
+scripts/benchmark_classical.py measures, feature extraction included.
+
+``X`` may be a memory map. Each fit reads its rows into memory, and so does
+each prediction, one after the other: the peak is the larger of the two
+copies, not the whole array.
 """
 from __future__ import annotations
 
+import json
 import math
 import pickle
 import time
@@ -723,17 +730,25 @@ def run_forward(
     }
 
 
-def save_predictions(predictions: dict, path) -> Path:
-    """Store held-out tier probabilities with the index positions they belong to (``.npz``)."""
+def save_predictions(predictions: dict, path, result: dict | None = None) -> Path:
+    """Store held-out tier probabilities with the index positions they belong to (``.npz``).
+
+    With ``result`` (the run they come from), its name, protocol and settings
+    are stored too, so that the file says which experiment it belongs to.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, positions=predictions["positions"], tier_proba=predictions["tier_proba"])
+    described = {} if result is None else {key: result.get(key) for key in ("name", "protocol", *RESULT_SETTINGS)}
+    np.savez_compressed(path, positions=predictions["positions"], tier_proba=predictions["tier_proba"],
+                        settings=np.array(json.dumps(metrics.to_jsonable(described))))
     return path
 
 
 def load_predictions(path) -> dict:
+    """Positions and tier probabilities of ``save_predictions``, and under ``settings`` what was stored with them."""
     with np.load(path) as stored:
-        return {"positions": stored["positions"], "tier_proba": stored["tier_proba"]}
+        settings = json.loads(str(stored["settings"])) if "settings" in stored.files else {}
+        return {"positions": stored["positions"], "tier_proba": stored["tier_proba"], "settings": settings}
 
 
 def compare_models(index: pd.DataFrame, predictions_a: dict, predictions_b: dict, *,
@@ -757,6 +772,11 @@ def compare_models(index: pd.DataFrame, predictions_a: dict, predictions_b: dict
 RESULT_SETTINGS = ("level", "hazard_threshold", "target_recall", "params", "n_features", "fit_selection")
 
 
+def result_path(out_dir, name: str, protocol: str) -> Path:
+    """Where ``save_result`` puts the result of ``name`` under ``protocol`` ("split", "cv5", "forward")."""
+    return Path(out_dir) / f"{name}__{protocol}.json"
+
+
 def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
     """Write one result as ``<out_dir>/<name>__<protocol>.json``.
 
@@ -769,13 +789,8 @@ def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
     name = str(result["name"])
     if not name or "/" in name or "\\" in name:
         raise ValueError(f"result name {name!r} cannot be used as a file name")
-    path = Path(out_dir) / f"{name}__{result['protocol']}.json"
-    if path.exists() and not overwrite:
-        differing = metrics.differing_settings(metrics.load_json(path), result, RESULT_SETTINGS)
-        if differing:
-            raise FileExistsError(
-                f"{path} holds a result with other settings ({', '.join(differing)}). Give this run its own name "
-                "(--tag on the command line) or pass overwrite=True (--overwrite) to replace it.")
+    path = result_path(out_dir, name, result["protocol"])
+    metrics.refuse_other_settings(path, result, RESULT_SETTINGS, overwrite=overwrite)
     return metrics.save_json(result, path)
 
 

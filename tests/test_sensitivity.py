@@ -458,7 +458,7 @@ def test_cli_wiring_with_stand_in_modules(tiny, tiny_artifacts, tmp_path, monkey
     before = (out / "logreg__sensitivity.json").read_bytes()
     with pytest.raises(SystemExit):
         cli.main(other)
-    assert "holds a grid with other settings (level, params, fit_selection)" in capsys.readouterr().err
+    assert "holds a result with other settings (level, params, fit_selection)" in capsys.readouterr().err
     assert (out / "logreg__sensitivity.json").read_bytes() == before
 
     # no --models: every model of classical.MODELS; no row limit: the capped rows of each threshold as they are

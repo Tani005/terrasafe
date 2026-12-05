@@ -248,6 +248,11 @@ RESULT_SETTINGS = ("protocol", "level", "thresholds", "reference", "target_recal
                    "fit_selection")
 
 
+def result_path(out_dir, name: str) -> Path:
+    """Where ``save_result`` puts the grid of ``name``."""
+    return Path(out_dir) / f"{name}__sensitivity.json"
+
+
 def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
     """Write a grid as ``<out_dir>/<name>__sensitivity.json``.
 
@@ -258,13 +263,8 @@ def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
     name = str(result["name"])
     if not name or "/" in name or "\\" in name:
         raise ValueError(f"result name {name!r} cannot be used as a file name")
-    path = Path(out_dir) / f"{name}__sensitivity.json"
-    if path.exists() and not overwrite:
-        differing = metrics.differing_settings(metrics.load_json(path), result, RESULT_SETTINGS)
-        if differing:
-            raise FileExistsError(
-                f"{path} holds a grid with other settings ({', '.join(differing)}). Give this run its own name "
-                "(--tag on the command line) or pass overwrite=True (--overwrite) to replace it.")
+    path = result_path(out_dir, name)
+    metrics.refuse_other_settings(path, result, RESULT_SETTINGS, overwrite=overwrite)
     return metrics.save_json(result, path)
 
 
