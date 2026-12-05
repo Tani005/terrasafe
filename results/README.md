@@ -94,19 +94,19 @@ Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: 
 |  | 20% | 0.199 | 0.203 | 0.202 | 71 | 74 | 75 | 45 | 41 | 40 |
 |  | 30% | 0.198 | 0.204 | 0.204 | 70 | 73 | 75 | 47 | 42 | 40 |
 
-![Sensitivity to the hazard rule.](../report/figures/threshold_sensitivity.png)
+![The same three measures against the rule that labels the scored patches. Filled markers: trained under that rule. Open markers: trained under the 20% rule.](../report/figures/threshold_sensitivity.png)
 
-*Sensitivity to the hazard rule.*
+*The same three measures against the rule that labels the scored patches. Filled markers: trained under that rule. Open markers: trained under the 20% rule.*
 
 ## Size and speed
 
-One thread of a Apple M4, scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). Size counts 4 bytes per parameter for logistic regression and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. These numbers rank the models by cost; they do not predict flight hardware.
+One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). Size counts 4 bytes per parameter for logistic regression and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. These numbers rank the models by cost; they do not predict flight hardware.
 
 | Model | Inputs | Size | Milliseconds per frame: Features | Milliseconds per frame: Model | Milliseconds per frame: Total | Recall (%) |
 |---|---|---|---|---|---|---|
 | Logistic regression | 42 | 1.0 kB | 84.2 | 0.10 | 84.3 | 71 |
-| \quad without gradient features | 38 | 928 bytes | 40.2 | 0.10 | 40.3 | 71 |
-| \quad fast features only | 28 | 688 bytes | 11.8 | 0.10 | 11.9 | 67 |
+| … without gradient features | 38 | 928 bytes | 40.2 | 0.10 | 40.3 | 71 |
+| … fast features only | 28 | 688 bytes | 11.8 | 0.10 | 11.9 | 67 |
 | Random forest | 42 | 221 MB | 84.2 | 14.1 | 98.3 | 74 |
 | Compact forest | 42 | 4.1 MB | 84.2 | 2.1 | 86.3 | 72 |
 

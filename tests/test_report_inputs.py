@@ -33,6 +33,7 @@ def test_number_formats(gen):
     assert gen.size_text(1024) == "1.0~kB" and gen.size_text(217262816) == "217~MB"
     assert [gen.milliseconds(v) for v in (0.0312, 2.94, 187.6)] == ["0.03", "2.9", "188"]
     assert gen.plain("591{,}209 patches, 1.09\\% hazard, 5--10~MB, $+2.9$") == "591,209 patches, 1.09% hazard, 5\u201310 MB, +2.9"
+    assert gen.plain("\\quad fast features only") == "\u2026 fast features only"
 
 
 def test_signed_difference_keeps_its_sign_and_scale(gen):

@@ -166,7 +166,7 @@ def table(columns: list[str], rows: list[list[str]], alignment: str, groups=None
 def plain(cell: str) -> str:
     """A LaTeX table cell or macro value as plain text for markdown."""
     return (cell.replace("{,}", ",").replace("\\%", "%").replace("~", " ").replace("--", "\u2013")
-            .replace("$", ""))
+            .replace("$", "").replace("\\quad ", "\u2026 "))
 
 
 def markdown_table(tex_path: Path) -> str:
@@ -888,11 +888,12 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
                                "hazard recall (%) with 10% of the patches flagged. Flagged is the share of patches "
                                "(%) that has to be flagged to reach the target recall, with the threshold chosen on "
                                "the scored patches themselves."),
-            figure("threshold_sensitivity", "Sensitivity to the hazard rule."))
+            figure("threshold_sensitivity", "The same three measures against the rule that labels the scored "
+                   "patches. Filled markers: trained under that rule. Open markers: trained under the 20% rule."))
     if macros.has("FeatureMsPerPatch", "ComputeCpu"):
         section("Size and speed",
-                tab("table_compute", f"One thread of a {t('ComputeCpu')}, scikit-image features and scikit-learn "
-                    f"models, one Navcam frame ({t('PatchesPerImage')} patches) at a time. Extracting all "
+                tab("table_compute", f"One thread of a laptop ({t('ComputeCpu')}), scikit-image features and "
+                    f"scikit-learn models, one Navcam frame ({t('PatchesPerImage')} patches) at a time. Extracting all "
                     f"{t('FeatureCount')} features takes {t('FeatureMsPerPatch')} ms per patch; a model that uses "
                     "fewer feature groups is charged for those only (fast features: histogram, moments and "
                     "co-occurrence). Size counts 4 bytes per parameter for logistic regression and 16 bytes per "
