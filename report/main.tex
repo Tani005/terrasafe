@@ -48,7 +48,7 @@ In the training masks \UnlabeledPixelShare{} of all pixels are unlabeled, and \F
 \subsection{Patches and risk levels}
 One image usually shows several terrain types, so we classify patches. Each image is cut into non-overlapping $\PatchSize\times\PatchSize$ patches, \PatchesPerImage{} per image. A patch is dropped if fewer than \MinLabeledPercent{} of its pixels are labeled, which leaves \DevPatches{} of \DevCandidates{} candidates (\DevKeptShare).
 
-A plain majority vote ignores a rock that covers a third of a patch. A patch is therefore labeled big rock if at least \HazardRulePercent{} of its labeled pixels are big rock, and otherwise takes its most common terrain class. The rule matters less than we assumed when we proposed it: big rock is already the most common class in \HazardByMajorityVote{} of the \DevHazard{} hazard patches, and the rule adds the remaining \HazardAddedByRule{} (\HazardAddedByRuleShare). The four terrain classes map to three risk levels by failure mode: big rock is \emph{hazard}; sand (slip, embedding) and bedrock (wheel wear) are \emph{caution}; soil is \emph{safe}. This grouping is a heuristic from mission history, not measured traversability, so we report results at both the four-class and the three-level view. The rule has few edge cases: \PluralityTies{} patch has an exact tie between classes, and for \TierMajorityDisagreements{} patches a majority taken over risk levels instead of terrain classes would give a different answer.
+A plain majority vote ignores a rock that covers a third of a patch. A patch is therefore labeled big rock if at least \HazardRulePercent{} of its labeled pixels are big rock, and otherwise takes its most common terrain class. The rule matters less than we assumed when we proposed it: big rock is already the most common class in \HazardByMajorityVote{} of the \DevHazard{} hazard patches, and the rule adds the remaining \HazardAddedByRule{} (\HazardAddedByRuleShare). The four terrain classes map to three risk levels by failure mode: big rock is \emph{hazard}; sand (slip, embedding) and bedrock (wheel wear) are \emph{caution}; soil is \emph{safe}. This grouping is a heuristic from mission history, not measured traversability, so we report macro-F1 at both the four-class and the three-level view. The rule has few edge cases: \PluralityTies{} patch has an exact tie between classes, and for \TierMajorityDisagreements{} patches a majority taken over risk levels instead of terrain classes would give a different answer.
 
 Table~\ref{tab:counts} gives the resulting counts. Hazard is \DevHazardShare{} of the training and validation patches.
 
@@ -119,7 +119,7 @@ All models predict the four terrain classes. The probability of a risk level is 
 
 \subsection{Evaluation}
 \label{sec:eval}
-\paragraph{Metrics.} Hazard is the positive class. We report the precision--recall curve of the hazard score and its area (AUPRC), macro-F1 over the classes present, and confusion matrices at both label levels. Two operating points get most of the attention.
+\paragraph{Metrics.} Hazard is the positive class. We report the precision--recall curve of the hazard score and its area (AUPRC), accuracy and macro-F1 over the classes present at both label levels, and confusion matrices at the three risk levels. Two operating points get most of the attention.
 
 The first is the safety setting from the proposal: the score threshold that catches \TargetRecallPercent{} of the hazard patches. What matters there is its cost, the share of all patches that gets flagged. A detector that flags most of the terrain is useless to a planner however high its recall.
 
@@ -158,11 +158,11 @@ Table~\ref{tab:ranking} compares the two classical models on how well their haza
 \begin{figure}[t]
 \centering
 \fig{hazard_pr_cv5}{0.6\linewidth}
-\caption{Precision--recall curves of the hazard score under cross-validation. Precision is on a log scale; the horizontal dashed line is the hazard prevalence.}
+\caption{Precision--recall curves of the hazard score under cross-validation. Precision is on a log scale; the horizontal dashed line is the hazard prevalence, the precision of flagging patches at random. The vertical dashed line is the \TargetRecallPercent{} recall target, and the open markers are each model's point at that recall with the threshold chosen on the pooled scores themselves.}
 \label{fig:pr}
 \end{figure}
 
-Both models rank hazard patches far better than chance, and neither ranks them well. When 10\% of all patches may be flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches and the forest \ForestCvRecallAtTen. Scored on the same resampled windows, the forest is ahead by \ForestMinusLogregRecallAtTen{} percentage points: a real difference, and a small one. The difference in AUPRC (\ForestMinusLogregAuprc) is not resolved.
+Both models rank hazard patches far better than chance, and neither ranks them well (Figure~\ref{fig:pr}). When 10\% of all patches may be flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches and the forest \ForestCvRecallAtTen. Scored on the same resampled windows, the forest is ahead by \ForestMinusLogregRecallAtTen{} percentage points: a real difference, and a small one. The difference in AUPRC (\ForestMinusLogregAuprc) is not resolved.
 
 \paragraph{The default decision says little.} If every patch simply gets its most probable class (Figure~\ref{fig:confusion}), logistic regression catches \LogregArgmaxRecall{} of the hazard patches at a precision of \LogregArgmaxPrecision, and the forest \ForestArgmaxRecall{} at \ForestArgmaxPrecision. The two models rank patches almost equally well (Table~\ref{tab:ranking}), yet their default decisions sit at opposite ends of the precision--recall curve. A comparison at the default decision would compare operating points, not models, which is why we use fixed alert budgets. Accuracy over the three levels is \LogregAccuracy{} and \ForestAccuracy, and macro-F1 \LogregMacroF{} and \ForestMacroF; over the four terrain classes macro-F1 is \LogregTerrainMacroF{} and \ForestTerrainMacroF.
 
