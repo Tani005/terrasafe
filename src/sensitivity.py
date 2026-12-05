@@ -195,9 +195,7 @@ def run_sensitivity(
                     f"fit_predict must return [{len(scored_rows)}, {n_classes}] probabilities at level {level!r}, "
                     f"got {predicted.shape}"
                 )
-            if not np.isfinite(predicted).all():
-                raise ValueError("fit_predict returned NaN or infinite probabilities")
-            proba[where[scored_rows]] = predicted
+            proba[where[scored_rows]] = metrics.check_probabilities(predicted, "fit_predict")
             fitted.append(fit_rows)
         tier_proba = metrics.collapse_to_tiers(proba) if level == "terrain" else proba
         used = np.unique(np.concatenate(fitted))

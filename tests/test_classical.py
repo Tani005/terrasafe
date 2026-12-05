@@ -900,3 +900,15 @@ def test_cli_helpers(data):
     assert len(drawn) == 4 and set(drawn) <= set(range(6)) and drawn.tolist() == sorted(drawn)
     assert drawn.tolist() == cli.choose_fit_rows(index, ("train",), max_rows=4).tolist()
     assert cli.choose_fit_rows(index, ("train",), max_rows=100).tolist() == list(range(6))
+
+
+def test_scores_that_are_not_probabilities_are_refused(data):
+    """A network that returns its outputs before the softmax would otherwise change every number without an error."""
+    index, X = data
+
+    class Logits(LogisticRegression):
+        def predict_proba(self, X):
+            return self.decision_function(X)
+
+    with pytest.raises(ValueError, match="must return probabilities"):
+        classical.run_split(partial(Logits, max_iter=300), X, index, name="logits", n_boot=0)

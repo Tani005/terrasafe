@@ -514,3 +514,13 @@ def test_grid_diagonal_is_the_train_classical_run_at_that_threshold(tiny_data, t
         assert fit["counts"] == single["counts"]["fit"]
         (cell,) = [c for c in grid["cells"] if c["train_threshold"] == c["eval_threshold"] == t]
         assert {key: cell["eval"][key] for key in scored_alike} == {key: single["eval"][key] for key in scored_alike}
+
+
+def test_scores_that_are_not_probabilities_are_refused(tiny):
+    index, _ = tiny
+    logits = lambda fit, y, rows: np.tile([2.0, -1.0, 0.5, 0.1], (len(rows), 1))  # noqa: E731
+    with pytest.raises(ValueError, match="fit_predict must return probabilities"):
+        sens.run_sensitivity(logits, index)
+    half = lambda fit, y, rows: np.full((len(rows), 4), 0.125)  # noqa: E731
+    with pytest.raises(ValueError, match="summing to 1"):
+        sens.run_sensitivity(half, index)

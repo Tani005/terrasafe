@@ -659,6 +659,27 @@ def to_jsonable(obj):
     return obj
 
 
+def check_probabilities(proba, source: str = "the model") -> np.ndarray:
+    """``proba`` as a float array, after checking that every row is a probability distribution.
+
+    Scores that are not probabilities would still rank patches, and every
+    number downstream would come out different without an error: summing the
+    scores of two terrain classes into a tier only means something for
+    probabilities. The usual way to get here is a network that returns its
+    outputs before the softmax.
+    """
+    proba = np.asarray(proba, dtype=np.float64)
+    if proba.ndim != 2:
+        raise ValueError(f"{source} must return a 2-D array of class probabilities, got shape {proba.shape}")
+    if not np.isfinite(proba).all():
+        raise ValueError(f"{source} returned NaN or infinite probabilities")
+    if proba.size and (proba.min() < -1e-6 or proba.max() > 1 + 1e-6
+                       or not np.allclose(proba.sum(axis=1), 1.0, atol=1e-4)):
+        raise ValueError(f"{source} must return probabilities: every row non-negative and summing to 1 "
+                         "(a network has to apply the softmax to its outputs first)")
+    return proba
+
+
 def save_json(obj, path) -> Path:
     """Write a result dict as strict JSON (NaN becomes null)."""
     path = Path(path)

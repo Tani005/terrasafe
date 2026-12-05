@@ -131,7 +131,7 @@ def predict_proba_aligned(model, X, n_classes: int) -> np.ndarray:
     was missing from the fit rows gets probability zero here, so the columns
     always line up with the class ids.
     """
-    proba = np.asarray(model.predict_proba(X), dtype=np.float64)
+    proba = metrics.check_probabilities(model.predict_proba(X), "predict_proba")
     classes = np.asarray(model.classes_)
     if not np.issubdtype(classes.dtype, np.integer) or classes.min() < 0 or classes.max() >= n_classes:
         raise ValueError(f"model classes {classes.tolist()} are not class ids in 0..{n_classes - 1}")

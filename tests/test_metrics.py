@@ -476,3 +476,19 @@ def test_compare_with_too_few_hazard_groups_and_bad_input():
     json.dumps(m.to_jsonable(result), allow_nan=False)
     with pytest.raises(ValueError, match="same samples"):
         m.compare(y, a, b[:-1], groups)
+
+
+def test_check_probabilities_accepts_distributions_and_rejects_scores():
+    _, proba = random_problem(seed=3, n=50)
+    assert m.check_probabilities(proba) is not None
+    assert m.check_probabilities(proba.astype(np.float32)).dtype == np.float64  # float32 rows sum to 1 within tolerance
+    assert m.check_probabilities(np.zeros((0, 3))).shape == (0, 3)
+    logits = np.log(proba) + 2.0  # what a network returns before the softmax: same ranking, not probabilities
+    with pytest.raises(ValueError, match="apply the softmax"):
+        m.check_probabilities(logits, "predict_proba")
+    with pytest.raises(ValueError, match="summing to 1"):
+        m.check_probabilities(proba * 0.9)
+    with pytest.raises(ValueError, match="NaN or infinite"):
+        m.check_probabilities(np.full((4, 3), np.nan))
+    with pytest.raises(ValueError, match="2-D"):
+        m.check_probabilities(proba[:, 0])
