@@ -1,6 +1,11 @@
 # One entry point per step of the pipeline. `make help` lists them.
-PY   ?= python
-DATA ?= ai4mars_data
+# Needs make and a POSIX shell (on Windows: Git Bash or WSL); every target is one or two plain python commands.
+PY   ?= python3
+# The dataset folder: $TERRASAFE_DATA if it is set, as for the scripts themselves, else ./ai4mars_data.
+DATA ?= $(or $(TERRASAFE_DATA),ai4mars_data)
+# Date stamped into the PDF (2026-12-04). It is fixed so that building the report twice gives the same bytes
+# and the tracked PDF changes in git only when its content does.
+REPORT_EPOCH ?= 1796342400
 
 GROUPS   = histogram moments gradient lbp glcm
 # The three cheapest feature groups (timings: results/compute/classical.json).
@@ -23,7 +28,7 @@ help:
 	@echo "make sensitivity  repeat the cross-validation with the 10% / 20% / 30% hazard rule"
 	@echo "make benchmark    time features and prediction on one thread (run on an idle machine)"
 	@echo "make figures      build every figure whose inputs exist into report/figures/"
-	@echo "make report       regenerate the report's numbers and tables and compile report/main.pdf"
+	@echo "make report       regenerate the report's numbers and tables and compile report/main.pdf (needs tectonic)"
 	@echo "make all          everything from dataset to report, in order (about an hour on 10 cores)"
 
 test:
@@ -61,7 +66,8 @@ variants:
 	$(PY) scripts/train_classical.py $(VARIANTS) --models logreg --level tier --tag tier
 	$(PY) scripts/train_classical.py $(VARIANTS) --models logreg --cap-per-image 20 --tag cap20
 	$(PY) scripts/train_classical.py $(VARIANTS) --models rf $(COMPACT) --tag compact
-	@for pair in "rf rf-compact" "logreg rf-compact" "logreg logreg-fast" "logreg logreg-no-gradient"; do \
+	@for pair in "rf rf-compact" "logreg rf-compact" "logreg logreg-fast" "logreg logreg-no-gradient" \
+	            "logreg logreg-tier" "logreg logreg-cap20"; do \
 	  $(PY) scripts/compare_models.py $$pair --out results/ablations || exit 1; \
 	done
 
@@ -76,6 +82,6 @@ figures:
 
 report:
 	$(PY) scripts/make_report_inputs.py
-	cd report && tectonic main.tex
+	cd report && SOURCE_DATE_EPOCH=$(REPORT_EPOCH) tectonic main.tex
 
 all: dataset audit classical cv forward variants sensitivity benchmark figures report
