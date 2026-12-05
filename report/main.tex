@@ -123,7 +123,7 @@ All models predict the four terrain classes. The probability of a risk level is 
 
 The first is the safety setting from the proposal: the score threshold that catches \TargetRecallPercent{} of the hazard patches. What matters there is its cost, the share of all patches that gets flagged. A detector that flags most of the terrain is useless to a planner however high its recall.
 
-The second is for comparing models. Recall at the \TargetRecallPercent{} threshold is fixed by construction, and recall at the default decision (each patch gets its most probable class) mostly reflects the class weights a model was trained with, so neither can rank models. We therefore also report hazard recall at fixed alert budgets: the recall when 5\%, 10\% or 20\% of all patches may be flagged.
+The second is for comparing models. Recall at the \TargetRecallPercent{} threshold is fixed by construction, and recall at the default decision (each patch gets its most probable class) depends on where that decision happens to fall on a model's precision--recall curve, so neither can rank models. We therefore also report hazard recall at fixed alert budgets: the recall when 5\%, 10\% or 20\% of all patches may be flagged.
 
 \paragraph{Tuned and transferred thresholds.} A threshold chosen and scored on the same patches reaches \TargetRecallPercent{} by construction, so it says nothing about how well the threshold carries over. What a rover would see is a threshold chosen on some terrain and applied to other terrain, where recall can land above or below the target. We report both and call them \emph{tuned} and \emph{transferred}.
 
@@ -163,6 +163,15 @@ Table~\ref{tab:ranking} compares the two classical models on how well their haza
 \end{figure}
 
 Both models rank hazard patches far better than chance, and neither ranks them well. When 10\% of all patches may be flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches and the forest \ForestCvRecallAtTen. Scored on the same resampled windows, the forest is ahead by \ForestMinusLogregRecallAtTen{} percentage points: a real difference, and a small one. The difference in AUPRC (\ForestMinusLogregAuprc) is not resolved.
+
+\paragraph{The default decision says little.} If every patch simply gets its most probable class (Figure~\ref{fig:confusion}), logistic regression catches \LogregArgmaxRecall{} of the hazard patches at a precision of \LogregArgmaxPrecision, and the forest \ForestArgmaxRecall{} at \ForestArgmaxPrecision. The two models rank patches almost equally well (Table~\ref{tab:ranking}), yet their default decisions sit at opposite ends of the precision--recall curve. A comparison at the default decision would compare operating points, not models, which is why we use fixed alert budgets. Accuracy over the three levels is \LogregAccuracy{} and \ForestAccuracy, and macro-F1 \LogregMacroF{} and \ForestMacroF; over the four terrain classes macro-F1 is \LogregTerrainMacroF{} and \ForestTerrainMacroF.
+
+\begin{figure}[t]
+\centering
+\fig{confusion_logreg_cv5}{0.36\linewidth}\hspace{0.06\linewidth}\fig{confusion_rf_cv5}{0.36\linewidth}
+\caption{Confusion matrices at the default decision (most probable risk level), pooled over the held-out folds. Each row sums to 100\%; counts are patches.}
+\label{fig:confusion}
+\end{figure}
 
 \subsection{Operating at \TargetRecallPercent{} recall}
 \label{sec:operating}

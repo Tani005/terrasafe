@@ -79,6 +79,9 @@ CLAIMS = [
      lambda f: f["rf-logreg recall10 lo"] > 0),
     ("Results, ranking: the difference in AUPRC is not resolved (its interval includes zero)",
      lambda f: f["rf-logreg auprc lo"] <= 0 <= f["rf-logreg auprc hi"]),
+    ("Results, ranking: at the default decision the forest catches less than half as many hazard patches as "
+     "logistic regression",
+     lambda f: f["rf argmax recall"] < 0.5 * f["logreg argmax recall"]),
     ("Results, operating point: both models flag about four patches in ten (35 to 45%)",
      lambda f: all(0.35 <= f[f"{m} flagged"] <= 0.45 for m in ("logreg", "rf"))),
     ("Results, operating point: the share flagged does not differ between the models (interval includes zero)",
@@ -475,6 +478,7 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
             FACTS.update({f"{name} auprc": scored["hazard_curve"]["auprc"], f"{name} recall10": budget(scored, 0.10)["recall"],
                           f"{name} flagged": moved["alert_rate"], f"{name} recall": moved["recall"],
                           f"{name} strict recall": result["transferred_strict"]["recall"],
+                          f"{name} argmax recall": scored["argmax"]["hazard_recall"],
                           "target": result["target_recall"]})
             FACTS[f"{name} recall10 lo"], FACTS[f"{name} recall10 hi"] = budget(scored, 0.10)["ci"]
             spread, footprint = result["window_spread"], sizes.get(name, result["footprint"])
