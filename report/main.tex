@@ -119,7 +119,7 @@ All models predict the four terrain classes. The probability of a risk level is 
 
 \subsection{Evaluation}
 \label{sec:eval}
-\paragraph{Metrics.} Hazard is the positive class. We report the precision--recall curve of the hazard score and its area (AUPRC), accuracy and macro-F1 over the classes present at both label levels, and confusion matrices at the three risk levels. Two operating points get most of the attention.
+\paragraph{Metrics.} Hazard is the positive class. We report the precision--recall curve of the hazard score and its area (AUPRC), accuracy over the three risk levels, macro-F1 over the classes present at both label levels, and confusion matrices at the three risk levels. Two operating points get most of the attention.
 
 The first is the safety setting from the proposal: the score threshold that catches \TargetRecallPercent{} of the hazard patches. What matters there is its cost, the share of all patches that gets flagged. A detector that flags most of the terrain is useless to a planner however high its recall.
 
