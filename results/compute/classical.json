@@ -15,14 +15,14 @@
   "n_timed_patches": 2048,
   "repeats": 3,
   "feature_ms_per_patch": {
-    "histogram": 0.02385465526799635,
-    "moments": 0.025417826151397094,
-    "gradient": 0.6793782548868421,
-    "lbp": 0.44376220705544256,
-    "glcm": 0.1352294106595764,
-    "total": 1.3157952880931134
+    "histogram": 0.02339906785664425,
+    "moments": 0.02508449315996586,
+    "gradient": 0.6543296303789248,
+    "lbp": 0.44196858740974676,
+    "glcm": 0.13475390625217187,
+    "total": 1.3061075029270341
   },
-  "feature_ms_per_frame": 84.21089843795926,
+  "feature_ms_per_frame": 83.59088018733019,
   "models": [
     {
       "name": "logreg",
@@ -37,7 +37,7 @@
       ],
       "n_features": 42,
       "n_fit": 468097,
-      "fit_seconds": 11.274579708988313,
+      "fit_seconds": 10.945783084025607,
       "footprint": {
         "kind": "logreg",
         "n_parameters": 256,
@@ -45,9 +45,14 @@
         "pickle_bytes": 3515
       },
       "size_bytes": 1024,
-      "feature_ms_per_frame": 84.21089843795926,
-      "predict_ms_per_frame": 0.10446615669934545,
-      "latency_ms_per_frame": 84.3153645946586,
+      "feature_ms_per_frame": 83.59088018733019,
+      "predict_ms_per_frame": 0.10129296788363717,
+      "predict_ms_per_frame_passes": [
+        0.10380337516835425,
+        0.10129296788363717,
+        0.11013671792170499
+      ],
+      "latency_ms_per_frame": 83.69217315521382,
       "recall_at_10": 0.7076031525266584
     },
     {
@@ -62,7 +67,7 @@
       ],
       "n_features": 38,
       "n_fit": 468097,
-      "fit_seconds": 12.728627375036012,
+      "fit_seconds": 11.860081041988451,
       "footprint": {
         "kind": "logreg",
         "n_parameters": 232,
@@ -70,9 +75,14 @@
         "pickle_bytes": 3291
       },
       "size_bytes": 928,
-      "feature_ms_per_frame": 40.20890234460239,
-      "predict_ms_per_frame": 0.10053646838059649,
-      "latency_ms_per_frame": 40.30943881298299,
+      "feature_ms_per_frame": 40.01318749942584,
+      "predict_ms_per_frame": 0.10571743769105524,
+      "predict_ms_per_frame_passes": [
+        0.10571743769105524,
+        0.10954168647003826,
+        0.10751824993349146
+      ],
+      "latency_ms_per_frame": 40.118904937116895,
       "recall_at_10": 0.7051460361613352
     },
     {
@@ -86,7 +96,7 @@
       ],
       "n_features": 28,
       "n_fit": 468097,
-      "fit_seconds": 9.090227750013582,
+      "fit_seconds": 8.595670999959111,
       "footprint": {
         "kind": "logreg",
         "n_parameters": 172,
@@ -94,9 +104,14 @@
         "pickle_bytes": 2731
       },
       "size_bytes": 688,
-      "feature_ms_per_frame": 11.80812109305407,
-      "predict_ms_per_frame": 0.10108984315593261,
-      "latency_ms_per_frame": 11.909210936210002,
+      "feature_ms_per_frame": 11.727197905202047,
+      "predict_ms_per_frame": 0.09963803131540772,
+      "predict_ms_per_frame_passes": [
+        0.10958465645671822,
+        0.09963803131540772,
+        0.10062109504360706
+      ],
+      "latency_ms_per_frame": 11.826835936517455,
       "recall_at_10": 0.6717663421418637
     },
     {
@@ -112,7 +127,7 @@
       ],
       "n_features": 42,
       "n_fit": 468097,
-      "fit_seconds": 99.61814599996433,
+      "fit_seconds": 90.81336625001859,
       "footprint": {
         "kind": "rf",
         "n_trees": 300,
@@ -122,9 +137,14 @@
         "pickle_bytes": 1323263704
       },
       "size_bytes": 220527968,
-      "feature_ms_per_frame": 84.21089843795926,
-      "predict_ms_per_frame": 14.119722656687372,
-      "latency_ms_per_frame": 98.33062109464663,
+      "feature_ms_per_frame": 83.59088018733019,
+      "predict_ms_per_frame": 12.958528624949395,
+      "predict_ms_per_frame_passes": [
+        15.672665374950157,
+        12.958528624949395,
+        13.198145812566509
+      ],
+      "latency_ms_per_frame": 96.54940881227958,
       "recall_at_10": 0.7362076958738989
     },
     {
@@ -144,7 +164,7 @@
       ],
       "n_features": 42,
       "n_fit": 468097,
-      "fit_seconds": 21.521404333994724,
+      "fit_seconds": 20.312680166971404,
       "footprint": {
         "kind": "rf",
         "n_trees": 100,
@@ -154,9 +174,14 @@
         "pickle_bytes": 24844004
       },
       "size_bytes": 4135168,
-      "feature_ms_per_frame": 84.21089843795926,
-      "predict_ms_per_frame": 2.061591125311679,
-      "latency_ms_per_frame": 86.27248956327094,
+      "feature_ms_per_frame": 83.59088018733019,
+      "predict_ms_per_frame": 1.9579622512537753,
+      "predict_ms_per_frame_passes": [
+        2.0127513125771657,
+        1.9635520948213525,
+        1.9579622512537753
+      ],
+      "latency_ms_per_frame": 85.54884243858396,
       "recall_at_10": 0.722144954411992
     }
   ]
