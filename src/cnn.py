@@ -124,7 +124,7 @@ class CnnModel:
     hazard draws take the place of other patches.
     """
 
-    def __init__(self, epochs: int = 6, batch_size: int = 256, lr: float = 2e-3, weight_decay: float = 1e-4,
+    def __init__(self, epochs: int = 8, batch_size: int = 256, lr: float = 2e-3, weight_decay: float = 1e-4,
                  widths=DEFAULT_WIDTHS, hazard_oversample: float = 5.0, flip: bool = True, seed: int = 0,
                  device: str | None = None, verbose: bool = False):
         self.epochs, self.batch_size, self.lr, self.weight_decay = epochs, batch_size, lr, weight_decay

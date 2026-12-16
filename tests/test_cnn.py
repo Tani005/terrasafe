@@ -1,5 +1,6 @@
 """The CNN wrapper: interface, probabilities, determinism on the CPU, and a run through the shared protocols."""
 import pickle
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -32,6 +33,18 @@ def test_network_size_and_operation_count():
     assert cnn.count_macs(net) == expected == 48_366_080
     assert net(torch.zeros(2, 1, 128, 128)).shape == (2, 4)
     assert net(torch.zeros(2, 1, 32, 32)).shape == (2, 4)  # the mean over space makes any size work
+
+
+def test_the_defaults_are_the_settings_the_report_states():
+    """Section 3.1 of the report quotes these; the scripts pass the first four and leave the weight decay to the class."""
+    model = cnn.CnnModel()
+    assert (model.epochs, model.batch_size, model.lr, model.weight_decay) == (8, 256, 2e-3, 1e-4)
+    assert (model.hazard_oversample, model.flip, model.widths) == (5.0, True, (32, 64, 128, 128))
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    for name in ("train_cnn.py", "run_cnn_sensitivity.py"):
+        text = (scripts / name).read_text(encoding="utf-8")
+        assert 'add_argument("--epochs", type=int, default=8)' in text, name
+        assert "weight_decay" not in text, f"{name} sets a weight decay of its own; the report states the class default"
 
 
 def test_fit_predict_returns_probabilities_for_the_classes_it_saw(tiny):
