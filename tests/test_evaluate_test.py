@@ -86,3 +86,41 @@ def test_test_sets_are_scored_once_with_the_threshold_of_the_cross_validation(ru
     assert json.loads((out / "logreg__test.json").read_text())["repeated"] is True
     with pytest.raises(SystemExit):  # a model without its cross-validation result cannot be evaluated
         script.main([*args[:-10], "--runs", str(work / "nothing__cv5.json"), "--out", str(work / "other")])
+
+
+def test_cnn_benchmark_writes_its_cost_and_keeps_the_other_rows(runs, tiny_data, tiny_artifacts, tmp_path):
+    work, _, _ = runs
+    csv = tmp_path / "recall_vs_compute.csv"
+    csv.write_text("model,recall_at_10,latency_ms,size_bytes\nlogreg,0.7,80.0,1024\ncnn,0.1,1.0,1\n")
+    args = ["--artifacts", str(tiny_artifacts), "--data", str(tiny_data.root), "--run", str(work / "cnn" / "cnn__cv5.json"),
+            "--frames", "2", "--patches-per-frame", "4", "--repeats", "1", "--out", str(tmp_path / "compute"),
+            "--csv", str(csv)]
+    script = load("benchmark_cnn")
+    with pytest.raises(SystemExit):  # a frame of 1,024 of these small patches is more than the miniature split holds
+        script.main([a for a in args if a not in ("--patches-per-frame", "4")])
+    assert script.main(args) == 0
+    assert metrics.load_json(tmp_path / "compute" / "cnn.json")["patches_per_frame"] == 4
+    measured = metrics.load_json(tmp_path / "compute" / "cnn.json")
+    assert measured["n_parameters"] == 241_124 and measured["size_bytes"] == 4 * measured["n_stored_numbers"]
+    assert measured["n_stored_numbers"] >= measured["n_parameters"]  # batch normalization also stores running statistics
+    assert measured["threads"] == 1 and measured["latency_ms_per_frame"] > 0 and measured["macs_per_patch"] > 0
+    assert "torch" in measured["machine"] and not {"user", "hostname", "node"} & measured["machine"].keys()
+    rows = csv.read_text().strip().splitlines()
+    assert rows[1].startswith("logreg,0.7,80.0,1024") and len(rows) == 3 and rows[2].startswith("cnn,")
+    cv = metrics.load_json(work / "cnn" / "cnn__cv5.json")
+    at_ten = next(b["recall"] for b in cv["eval"]["budgets"] if abs(b["alert_rate"] - 0.10) < 1e-9)
+    assert measured["recall_at_10"] == pytest.approx(at_ten)
+
+
+def test_cnn_hazard_rule_grid_caps_under_each_rule(runs, tiny_data, tiny_artifacts, tmp_path):
+    args = ["--artifacts", str(tiny_artifacts), "--data", str(tiny_data.root), "--pixels", str(runs[0] / "pixels.npy"),
+            "--protocol", "split", "--epochs", "1", "--batch-size", "32", "--cap-per-image", "3", "--device", "cpu",
+            "--n-boot", "0", "--out", str(tmp_path / "sensitivity")]
+    script = load("run_cnn_sensitivity")
+    assert script.main(args) == 0
+    grid = metrics.load_json(tmp_path / "sensitivity" / "cnn__sensitivity.json")
+    assert grid["name"] == "cnn" and grid["thresholds"] == list(labels.SENSITIVITY_THRESHOLDS)
+    assert len(grid["cells"]) == len(grid["thresholds"]) ** 2
+    assert grid["fit_selection"] == {"cap_per_image": 3, "max_fit_rows": None} and grid["params"]["epochs"] == 1
+    with pytest.raises(SystemExit):  # other settings under the same name are refused before anything is trained
+        script.main([*args, "--epochs", "2"])

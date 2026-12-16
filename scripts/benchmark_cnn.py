@@ -25,7 +25,9 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # benchmark_classical, for the machine description
 
+import labels  # noqa: E402
 import metrics  # noqa: E402
 import patch_index  # noqa: E402
 import patch_store  # noqa: E402
@@ -70,12 +72,14 @@ def main(argv=None) -> int:
     timed = np.sort(np.random.default_rng(0).choice(val_rows, size=min(len(val_rows), args.frames * frame), replace=False))
     patches = patch_store.load_patches(index.iloc[timed], args.data, patch_size=patch_size, n_jobs=1)
     n_frames = len(patches) // frame
+    if n_frames == 0:
+        parser.error(f"need at least {frame} validation patches to time one frame, found {len(patches)}")
     frames = patches[: n_frames * frame].reshape(n_frames, frame, patch_size, patch_size)
 
     result = json.loads(Path(args.run).read_text()) if Path(args.run).is_file() else None
     params = dict((result or {}).get("params") or {})
     model = cnn.CnnModel(device="cpu", **{k: v for k, v in params.items() if k in ("widths",)})
-    n_classes = 4
+    n_classes = len(labels.TERRAIN)
     torch.manual_seed(0)
     model.classes_ = np.arange(n_classes)
     model.mean_, model.std_ = 0.5, 0.25
@@ -107,5 +111,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     raise SystemExit(main())
