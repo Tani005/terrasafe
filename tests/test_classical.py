@@ -985,6 +985,21 @@ def test_cli_refuses_a_conflicting_run_before_it_fits_anything(data, tiny_artifa
     assert cli.main(common + ["--tag", "two", "--feature-groups", *reversed(groups)]) == 0
     assert metrics.load_json(out / "logreg-two__cv5.json")["fit_selection"]["feature_groups"] == groups
 
+    # The stored predictions are guarded as well: a run with other settings that writes its result to
+    # another folder would otherwise replace them, and the paired comparisons read them.
+    fits.clear()
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main([*common[:4], "--out", str(tmp_path / "elsewhere"), *common[6:], "--level", "tier"])
+    assert "held-out predictions of a run with other settings (level)" in capsys.readouterr().err
+    assert fits == [] and not (tmp_path / "elsewhere").exists()
+    assert classical.load_predictions(held_out / "logreg__cv5.npz")["settings"]["level"] == "terrain"
+    np.savez_compressed(tmp_path / "bare.npz", positions=np.arange(3), tier_proba=np.zeros((3, 3)))
+    with pytest.raises(FileExistsError):  # predictions that do not say what they are count as other settings
+        classical.refuse_other_predictions(tmp_path / "bare.npz", {"level": "terrain"})
+    classical.refuse_other_predictions(tmp_path / "bare.npz", {"level": "terrain"}, overwrite=True)
+    classical.refuse_other_predictions(tmp_path / "missing.npz", {"level": "terrain"})
+
 
 def test_model_footprint_of_a_model_that_cannot_be_pickled():
     class Network:

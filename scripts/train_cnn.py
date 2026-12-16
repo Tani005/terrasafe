@@ -85,6 +85,9 @@ def main(argv=None) -> int:
     try:  # before the pixel file is built or anything is trained
         metrics.refuse_other_settings(classical.result_path(args.out, name, protocol), planned,
                                       classical.RESULT_SETTINGS, overwrite=args.overwrite)
+        if args.protocol == "cv":  # the stored predictions belong to the same run as the result file
+            classical.refuse_other_predictions(Path(args.predictions) / f"{name}__{protocol}.npz", planned,
+                                               overwrite=args.overwrite)
     except FileExistsError as error:
         parser.error(str(error))
 

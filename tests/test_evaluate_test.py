@@ -35,7 +35,7 @@ def runs(tiny_data, tiny_artifacts, tmp_path_factory):
     return work, common, cnn_args
 
 
-def test_cnn_command_line_saves_a_result_like_the_classical_ones(runs, tiny_artifacts):
+def test_cnn_command_line_saves_a_result_like_the_classical_ones(runs, tiny_artifacts, capsys):
     work, _, cnn_args = runs
     result = metrics.load_json(work / "cnn" / "cnn__cv5.json")
     assert (result["name"], result["protocol"], result["level"]) == ("cnn", "cv5", "terrain")
@@ -47,6 +47,11 @@ def test_cnn_command_line_saves_a_result_like_the_classical_ones(runs, tiny_arti
     # another setting under the same name is refused before anything is trained
     with pytest.raises(SystemExit):
         load("train_cnn").main([*cnn_args, "--protocol", "cv", "--epochs", "2"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit):  # also when its result would go elsewhere: the stored predictions are one file
+        load("train_cnn").main([*cnn_args[:-2], "--out", str(work / "elsewhere"), "--protocol", "cv", "--epochs", "2"])
+    assert "held-out predictions of a run with other settings (params)" in capsys.readouterr().err
+    assert not (work / "elsewhere").exists()
     assert load("train_cnn").main([*cnn_args, "--protocol", "split"]) == 0
     assert metrics.load_json(work / "cnn" / "cnn__split.json")["eval"]["n"] > 0
 
