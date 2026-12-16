@@ -488,7 +488,9 @@ def test_recall_vs_compute(tmp_path):
                          "latency_ms": [1.9, 2.6, 14.0], "size_bytes": [1.1e3, 4.8e7, 3.9e5]})
     fig = figures.plot_recall_vs_compute(rows)
     latency, size = fig.axes
-    assert latency.get_xscale() == size.get_xscale() == "log"
+    # latencies lie within one order of magnitude and start at zero; sizes span many and are on a log axis
+    assert (latency.get_xscale(), size.get_xscale()) == ("linear", "log")
+    assert latency.get_xlim() == (0.0, 15.0) and list(latency.get_xticks()) == [0.0, 5.0, 10.0, 15.0]
     for ax, column in ((latency, "latency_ms"), (size, "size_bytes")):
         points = markers(ax)
         assert [p.get_color() for p in points] == [figures.MODEL_COLORS[m] for m in rows["model"]]
@@ -532,6 +534,10 @@ def test_recall_vs_compute_shows_variants_in_their_model_color(tmp_path):
         "Logistic regression", "\u2026 without gradient features", "\u2026 fast features only", "Random forest",
         "Compact forest", "ours"]
     assert fig.axes[0].get_ylim() == (0.6, 0.9)
+    assert fig.axes[0].get_xlim() == (0.0, 100.0)  # models that take 86, 88 and 98 ms are apart on a linear axis
+    on_a_tick = figures.plot_recall_vs_compute(rows.assign(latency_ms=rows["latency_ms"] * 100 / 98))  # slowest: 100 ms
+    assert on_a_tick.axes[0].get_xlim()[1] > 100  # the axis goes one tick further, so no model sits on the frame
+    figures.plt.close(on_a_tick)
     saved(fig, tmp_path, "recall_vs_compute_variants")
     with pytest.raises(ValueError, match="size_bytes"):
         figures.plot_recall_vs_compute(rows.drop(columns="size_bytes"))

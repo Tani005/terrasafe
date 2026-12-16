@@ -531,7 +531,7 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
               for name, evaluation in evals.items() if evaluation["hazard_curve"].get("recall")]
     if not series:
         raise ValueError("no evaluation holds a hazard patch, so there is no curve to draw")
-    fig, ax = _figure(SINGLE_COLUMN, 2.75 + 0.14 * len(series))
+    fig, ax = _figure(SINGLE_COLUMN + 2.1, 2.45)
     handles, prevalence = [], []
     for k, (style, curve, point) in enumerate(series):
         precision = np.array(curve["precision"], dtype=float)
@@ -562,8 +562,9 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
     ax.set_xlabel("Hazard recall")
     ax.set_ylabel("Hazard precision (log scale)")
     ax.grid(axis="x")
-    # The legend, which also names the baseline, sits outside the axes, where it cannot hide a curve.
-    fig.legend(handles=handles, loc="outside upper left", ncols=1)
+    # The legend, which also names the baseline, sits outside the axes, where it cannot hide a curve: at the
+    # right, where it costs width and not height, so the figure takes few lines of a page.
+    fig.legend(handles=handles, loc="outside right upper", ncols=1)
     return fig
 
 
@@ -822,7 +823,10 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
     10% of the patches flagged, which needs no threshold), ``latency_ms``
     (milliseconds per frame on one thread, feature extraction included) and
     ``size_bytes``. Latency and size are two different scales, so each gets its
-    own panel next to a shared recall axis.
+    own panel next to a shared recall axis. Latency is on a linear axis from
+    zero: the models lie within one order of magnitude, and on a log axis the
+    ones that take about equally long would sit on top of each other. Size
+    spans six orders of magnitude and is on a log axis.
     """
     columns = (("latency_ms", "Latency per frame (ms)"), ("size_bytes", "Model size"))
     missing = {"model", "recall_at_10", *(c for c, _ in columns)} - set(rows.columns)
@@ -831,7 +835,7 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
     if rows.empty:
         raise ValueError("rows has no models")
     if not (rows[[c for c, _ in columns]] > 0).all().all():
-        raise ValueError("latency_ms and size_bytes must be positive to go on a log axis")
+        raise ValueError("latency_ms and size_bytes must be positive")
     styles = _variant_styles(list(dict.fromkeys(rows["model"])))
     # The legend is a list at the right: a variant's label continues the line of its model above it.
     fig, axes = _figure(SINGLE_COLUMN + 1.75, 2.2, 1, 2, sharey=True)
@@ -848,15 +852,21 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
                          zorder=3))
             ax.plot(mine[column], mine["recall_at_10"], linestyle="none", marker=style.marker, color=style.color,
                     clip_on=False, **look)
-        ax.set_xscale("log")
-        ax.set_xlim(10.0 ** math.floor(math.log10(rows[column].min() / 2)),
-                    10.0 ** math.ceil(math.log10(rows[column].max() * 2)))
-        ax.xaxis.set_major_locator(LogLocator(numticks=5))
-        ax.xaxis.set_minor_formatter(NullFormatter())
+        if column == "latency_ms":
+            ticks = MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10]).tick_values(0.0, float(rows[column].max()))
+            top = ticks[-1] if ticks[-1] > rows[column].max() else ticks[-1] + (ticks[1] - ticks[0])
+            ax.set_xlim(0.0, top)
+            ax.set_xticks([tick for tick in ticks if tick <= top] + ([top] if top > ticks[-1] else []))
+            ax.xaxis.set_major_formatter(FuncFormatter(_compact))
+        else:
+            ax.set_xscale("log")
+            ax.set_xlim(10.0 ** math.floor(math.log10(rows[column].min() / 2)),
+                        10.0 ** math.ceil(math.log10(rows[column].max() * 2)))
+            ax.xaxis.set_major_locator(LogLocator(numticks=5))
+            ax.xaxis.set_minor_formatter(NullFormatter())
+            ax.xaxis.set_major_formatter(FuncFormatter(_bytes))
         ax.set_xlabel(label)
         ax.grid(axis="x")
-    axes[0].xaxis.set_major_formatter(FuncFormatter(_compact))
-    axes[1].xaxis.set_major_formatter(FuncFormatter(_bytes))
     recall = rows["recall_at_10"].astype(float)
     # Tenths that leave room around the points: models a few points apart should not sit on the frame.
     axes[0].set_ylim(max(0.0, math.floor((recall.min() - 0.02) * 10) / 10),
