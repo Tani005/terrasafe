@@ -1,0 +1,88 @@
+"""The one-time expert test evaluation and the CNN command lines, end to end on the miniature dataset."""
+import importlib.util
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import labels
+import metrics
+import patch_index
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(f"{name}_script", SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def runs(tiny_data, tiny_artifacts, tmp_path_factory):
+    """Cross-validation results of logistic regression and of a one-epoch CNN on the miniature dataset."""
+    pytest.importorskip("torch")
+    work = tmp_path_factory.mktemp("runs")
+    common = ["--artifacts", str(tiny_artifacts), "--data", str(tiny_data.root), "--n-boot", "0",
+              "--predictions", str(work / "predictions")]
+    assert load("train_classical").main([*common, "--features-cache", str(work / "features.npy"), "--models", "logreg",
+                                         "--protocol", "cv", "--out", str(work / "classical"), "--jobs", "1"]) == 0
+    cnn_args = [*common, "--pixels", str(work / "pixels.npy"), "--epochs", "1", "--batch-size", "32",
+                "--cap-per-image", "3", "--device", "cpu", "--out", str(work / "cnn")]
+    assert load("train_cnn").main([*cnn_args, "--protocol", "cv"]) == 0
+    return work, common, cnn_args
+
+
+def test_cnn_command_line_saves_a_result_like_the_classical_ones(runs, tiny_artifacts):
+    work, _, cnn_args = runs
+    result = metrics.load_json(work / "cnn" / "cnn__cv5.json")
+    assert (result["name"], result["protocol"], result["level"]) == ("cnn", "cv5", "terrain")
+    assert result["fit_selection"] == {"cap_per_image": 3, "max_fit_rows": None, "feature_groups": None}
+    assert result["params"]["epochs"] == 1 and result["n_features"] == 32 * 32
+    assert result["footprint"]["kind"] == "CnnModel" and result["footprint"]["n_parameters"] == 241_124
+    assert {"folds", "windows", "transferred", "final_threshold"} <= result.keys()
+    assert (work / "predictions" / "cnn__cv5.npz").exists()
+    # another setting under the same name is refused before anything is trained
+    with pytest.raises(SystemExit):
+        load("train_cnn").main([*cnn_args, "--protocol", "cv", "--epochs", "2"])
+    assert load("train_cnn").main([*cnn_args, "--protocol", "split"]) == 0
+    assert metrics.load_json(work / "cnn" / "cnn__split.json")["eval"]["n"] > 0
+
+
+def test_test_sets_are_scored_once_with_the_threshold_of_the_cross_validation(runs, tiny_artifacts, capsys):
+    work, common, _ = runs
+    out = work / "test"
+    args = [*common[:4], "--features-cache", str(work / "features.npy"), "--pixels", str(work / "pixels.npy"),
+            "--runs", str(work / "classical" / "logreg__cv5.json"), str(work / "cnn" / "cnn__cv5.json"),
+            "--out", str(out), "--n-boot", "0", "--jobs", "1", "--device", "cpu"]
+    script = load("evaluate_test")
+    assert script.main(args) == 0
+    index = patch_index.load_index(tiny_artifacts)[0]
+    for name in ("logreg", "cnn"):
+        record = metrics.load_json(out / f"{name}__test.json")
+        cv = metrics.load_json(work / ("classical" if name == "logreg" else "cnn") / f"{name}__cv5.json")
+        assert record["protocol"] == "test" and record["repeated"] is False
+        assert set(record["sources"]) == {"curiosity", "mer"}
+        for source, split in (("curiosity", "test"), ("mer", "test_mer")):
+            scored, rows = record["sources"][source], index[index["split"] == split]
+            assert scored["n"] == len(rows) and scored["threshold"] == cv["final_threshold"]
+            assert scored["support"] == labels.tier_counts(rows["label"].to_numpy())
+            assert scored["hazard"]["n"] == int((rows["label"] == labels.HAZARD).sum())
+            assert 0 <= scored["hazard"]["caught_at_threshold"] <= scored["hazard"]["n"]
+            assert np.array(scored["confusion_default"]).sum() == len(rows)
+            assert scored["accuracy_default"] == pytest.approx(np.trace(scored["confusion_default"]) / len(rows))
+    dev = index["split"].isin(["train", "val"]).sum()
+    assert metrics.load_json(out / "logreg__test.json")["n_fit"] == dev          # every training and validation patch
+    assert metrics.load_json(out / "cnn__test.json")["n_fit"] < dev              # capped, as in its cross-validation
+
+    # looked at once: a second run is refused, and a forced one says that it is a repeat
+    before = (out / "logreg__test.json").read_bytes()
+    with pytest.raises(SystemExit):
+        script.main(args)
+    assert "already evaluated" in capsys.readouterr().err and (out / "logreg__test.json").read_bytes() == before
+    assert script.main([*args, "--overwrite"]) == 0
+    assert json.loads((out / "logreg__test.json").read_text())["repeated"] is True
+    with pytest.raises(SystemExit):  # a model without its cross-validation result cannot be evaluated
+        script.main([*args[:-10], "--runs", str(work / "nothing__cv5.json"), "--out", str(work / "other")])
