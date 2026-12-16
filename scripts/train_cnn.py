@@ -93,9 +93,12 @@ def main(argv=None) -> int:
 
     pixels = patch_store.materialize_pixels(index, args.pixels, args.data, patch_size=patch_size)
     fit_positions = capped_rows(index, args.hazard_threshold, args.cap_per_image)
-    n_fit = "all rows" if fit_positions is None else f"{len(fit_positions):,} capped rows of the index"
+    pool = "train" if args.protocol == "split" else "train + val"  # each protocol fits on its own part of the pool
+    in_pool = index["split"].isin(pool.split(" + ")).to_numpy()
+    n_fit = int(in_pool.sum()) if fit_positions is None else int(in_pool[fit_positions].sum())
     print(f"{len(index):,} patches of {patch_size} x {patch_size} pixels | protocol {args.protocol}, level {args.level}, "
-          f"hazard threshold {args.hazard_threshold:g} | fitting on {n_fit}", flush=True)
+          f"hazard threshold {args.hazard_threshold:g} | {n_fit:,} rows of {pool} to fit on"
+          + ("" if fit_positions is None else f" (at most {args.cap_per_image} non-hazard patches per image)"), flush=True)
 
     factory = partial(cnn.CnnModel, device=args.device, verbose=True, **params)
     settings = dict(name=name, level=args.level, hazard_threshold=args.hazard_threshold,

@@ -52,8 +52,12 @@ def test_cnn_command_line_saves_a_result_like_the_classical_ones(runs, tiny_arti
         load("train_cnn").main([*cnn_args[:-2], "--out", str(work / "elsewhere"), "--protocol", "cv", "--epochs", "2"])
     assert "held-out predictions of a run with other settings (params)" in capsys.readouterr().err
     assert not (work / "elsewhere").exists()
+    capsys.readouterr()
     assert load("train_cnn").main([*cnn_args, "--protocol", "split"]) == 0
-    assert metrics.load_json(work / "cnn" / "cnn__split.json")["eval"]["n"] > 0
+    split = metrics.load_json(work / "cnn" / "cnn__split.json")
+    assert split["eval"]["n"] > 0
+    # the start-up line counts the capped rows of the training split, the pool this protocol fits on
+    assert f"| {sum(split['counts']['fit'].values()):,} rows of train to fit on" in capsys.readouterr().out
 
 
 def test_test_sets_are_scored_once_with_the_threshold_of_the_cross_validation(runs, tiny_artifacts, capsys):
