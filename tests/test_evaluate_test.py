@@ -79,13 +79,52 @@ def test_test_sets_are_scored_once_with_the_threshold_of_the_cross_validation(ru
 
     # looked at once: a second run is refused, and a forced one says that it is a repeat
     before = (out / "logreg__test.json").read_bytes()
+    capsys.readouterr()
     with pytest.raises(SystemExit):
         script.main(args)
     assert "already evaluated" in capsys.readouterr().err and (out / "logreg__test.json").read_bytes() == before
     assert script.main([*args, "--overwrite"]) == 0
-    assert json.loads((out / "logreg__test.json").read_text())["repeated"] is True
-    with pytest.raises(SystemExit):  # a model without its cross-validation result cannot be evaluated
-        script.main([*args[:-10], "--runs", str(work / "nothing__cv5.json"), "--out", str(work / "other")])
+    assert all(json.loads((out / f"{name}__test.json").read_text())["repeated"] is True for name in ("logreg", "cnn"))
+
+
+def test_a_run_that_stopped_halfway_is_finished_without_scoring_anything_twice(runs, capsys):
+    work, common, _ = runs
+    out = work / "test_partial"
+    shared = [*common[:4], "--features-cache", str(work / "features.npy"), "--pixels", str(work / "pixels.npy"),
+              "--out", str(out), "--n-boot", "0", "--jobs", "1", "--device", "cpu"]
+    logreg, network = str(work / "classical" / "logreg__cv5.json"), str(work / "cnn" / "cnn__cv5.json")
+    script = load("evaluate_test")
+    assert script.main([*shared, "--runs", logreg]) == 0      # as if the CNN step had failed after this one
+    before = (out / "logreg__test.json").read_bytes()
+    capsys.readouterr()
+    assert script.main([*shared, "--runs", logreg, network]) == 0
+    assert "left as they are: logreg" in capsys.readouterr().out
+    assert (out / "logreg__test.json").read_bytes() == before
+    assert json.loads((out / "cnn__test.json").read_text())["repeated"] is False
+
+
+def test_only_a_main_cross_validation_result_can_be_evaluated_on_the_test_sets(runs, tmp_path, capsys):
+    work, common, _ = runs
+    shared = [*common[:4], "--features-cache", str(work / "features.npy"), "--pixels", str(work / "pixels.npy"),
+              "--out", str(tmp_path / "test"), "--n-boot", "0", "--jobs", "1", "--device", "cpu"]
+    script = load("evaluate_test")
+    reference = json.loads((work / "classical" / "logreg__cv5.json").read_text())
+    cases = {"does not exist": None,
+             "not a cross-validation result": json.loads((work / "cnn" / "cnn__split.json").read_text()),
+             "sample of the rows": {**reference, "fit_selection": {**reference["fit_selection"], "max_fit_rows": 100}},
+             "subset of the features": {**reference, "fit_selection": {**reference["fit_selection"],
+                                                                       "feature_groups": ["moments"]}},
+             "no model named": {**reference, "name": "svm"}}
+    for message, content in cases.items():
+        path = tmp_path / "candidate.json"
+        path.unlink(missing_ok=True)
+        if content is not None:
+            path.write_text(json.dumps(content))
+        capsys.readouterr()
+        with pytest.raises(SystemExit):  # refused before the valid first model is fitted or anything is written
+            script.main([*shared, "--runs", str(work / "classical" / "logreg__cv5.json"), str(path)])
+        assert message in capsys.readouterr().err, message
+        assert not (tmp_path / "test").exists()
 
 
 def test_cnn_benchmark_writes_its_cost_and_keeps_the_other_rows(runs, tiny_data, tiny_artifacts, tmp_path):
@@ -105,11 +144,15 @@ def test_cnn_benchmark_writes_its_cost_and_keeps_the_other_rows(runs, tiny_data,
     assert measured["n_stored_numbers"] >= measured["n_parameters"]  # batch normalization also stores running statistics
     assert measured["threads"] == 1 and measured["latency_ms_per_frame"] > 0 and measured["macs_per_patch"] > 0
     assert "torch" in measured["machine"] and not {"user", "hostname", "node"} & measured["machine"].keys()
-    rows = csv.read_text().strip().splitlines()
-    assert rows[1].startswith("logreg,0.7,80.0,1024") and len(rows) == 3 and rows[2].startswith("cnn,")
     cv = metrics.load_json(work / "cnn" / "cnn__cv5.json")
     at_ten = next(b["recall"] for b in cv["eval"]["budgets"] if abs(b["alert_rate"] - 0.10) < 1e-9)
     assert measured["recall_at_10"] == pytest.approx(at_ten)
+    rows = csv.read_text().strip().splitlines()
+    assert rows[1] == "logreg,0.7,80.0,1024" and len(rows) == 3       # the other model's row, untouched
+    written = dict(zip(rows[0].split(","), rows[2].split(",")))          # the stale cnn row is replaced by the measurement
+    assert written["model"] == "cnn" and int(written["size_bytes"]) == measured["size_bytes"]
+    assert float(written["latency_ms"]) == pytest.approx(measured["latency_ms_per_frame"])
+    assert float(written["recall_at_10"]) == pytest.approx(at_ten)
 
 
 def test_cnn_hazard_rule_grid_caps_under_each_rule(runs, tiny_data, tiny_artifacts, tmp_path):
