@@ -13,7 +13,8 @@ FAST     = histogram moments glcm
 VARIANTS = --data $(DATA) --protocol cv --out results/ablations --n-boot 300
 COMPACT  = --set n_estimators=100 --set max_depth=12 --set min_samples_leaf=50
 
-.PHONY: help test data dataset verify audit classical cv forward variants sensitivity benchmark figures report all
+.PHONY: help test data dataset verify audit classical cv forward variants sensitivity benchmark cnn cnn-sensitivity \
+        test-set figures report all
 
 help:
 	@echo "make test         run the test suite (no dataset needed)"
@@ -27,6 +28,9 @@ help:
 	@echo "make variants     feature-group ablations, fast features, tier-level labels, per-image cap, compact forest"
 	@echo "make sensitivity  repeat the cross-validation with the 10% / 20% / 30% hazard rule"
 	@echo "make benchmark    time features and prediction on one thread (run on an idle machine)"
+	@echo "make cnn          the CNN on pixels: validation split, cross-validation, forward check, comparisons, timing"
+	@echo "make cnn-sensitivity  the CNN under the 10% / 20% / 30% hazard rule (15 trainings)"
+	@echo "make test-set     the one evaluation on the expert test sets; refuses to run twice"
 	@echo "make figures      build every figure whose inputs exist into report/figures/"
 	@echo "make report       regenerate the report's numbers and tables and compile report/main.pdf (needs tectonic)"
 	@echo "make all          everything from dataset to report, in order (about an hour on 10 cores)"
@@ -76,6 +80,24 @@ sensitivity:
 
 benchmark:
 	$(PY) scripts/benchmark_classical.py --data $(DATA)
+
+# The CNN needs PyTorch (pip install torch) and about 10 GB of disk for the pixel file it trains from.
+# On a laptop GPU one training takes about ten minutes; `make cnn` runs seven, `make cnn-sensitivity` fifteen.
+cnn:
+	$(PY) scripts/train_cnn.py --data $(DATA) --protocol split
+	$(PY) scripts/train_cnn.py --data $(DATA) --protocol cv
+	$(PY) scripts/train_cnn.py --data $(DATA) --protocol forward
+	$(PY) scripts/compare_models.py rf cnn --out results/cnn
+	$(PY) scripts/compare_models.py logreg cnn --out results/cnn
+	$(PY) scripts/benchmark_cnn.py --data $(DATA)
+
+cnn-sensitivity:
+	$(PY) scripts/run_cnn_sensitivity.py --data $(DATA)
+
+# The expert test sets are looked at once, when everything else is final. Not part of `make all`,
+# and the script refuses to run a second time.
+test-set:
+	$(PY) scripts/evaluate_test.py --data $(DATA)
 
 figures:
 	$(PY) scripts/make_figures.py --data $(DATA)
