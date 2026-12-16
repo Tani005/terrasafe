@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import sys
 from pathlib import Path
@@ -83,23 +84,35 @@ MODELS_IN_TEXT = ("logreg", "rf", "cnn")
 CLASSICAL = ("logreg", "rf")
 
 CLAIMS = [
+    # -- data
+    ("Abstract, Introduction, Data: all Curiosity hazard test patches come from one image",
+     lambda f: f["min3 curiosity hazard images"] == 1),
+    ("Data: no stereo pair is split between training and validation",
+     lambda f: f["stereo pairs split"] == 0),
+    ("Data: no test image was taken within an hour of a training or validation image",
+     lambda f: f["test images within one hour"] == 0),
+    ("Data: the one image with all Curiosity hazard test patches was taken at a stop that also has training or "
+     "validation images",
+     lambda f: f["test hazard at a seen stop"] == f["test hazard"] > 0),
+    ("Results, Conclusion: the validation split holds less than half the hazard share of the training windows",
+     lambda f: f["val hazard share"] < 0.5 * f["train hazard share"]),
     # -- ranking
     ("Results, ranking: the forest's lead over logistic regression in recall at 10% flagged is resolved",
      lambda f: f["rf-logreg recall10 lo"] > 0),
-    ("Results, ranking: the difference in AUPRC between the forest and logistic regression is not resolved",
-     lambda f: f["rf-logreg auprc lo"] <= 0 <= f["rf-logreg auprc hi"]),
-    ("Abstract, Introduction, Results, Conclusion: the CNN ranks hazard patches best, in AUPRC and in recall at "
-     "every alert budget (5%, 10%, 20% flagged)",
+    ("Results, ranking: the forest's lead over logistic regression is resolved at the 10% budget only: not at 5% "
+     "or 20% flagged, nor in AUPRC",
+     lambda f: all(f[f"rf-logreg {m} lo"] <= 0 <= f[f"rf-logreg {m} hi"] for m in ("recall5", "recall20", "auprc"))),
+    ("Abstract, Introduction, Results, Conclusion: pooled over the mission the CNN ranks hazard patches best, in "
+     "AUPRC and in recall at every alert budget (5%, 10%, 20% flagged), each lead resolved against both classical models",
      lambda f: all(f[f"cnn {measure}"] > f[f"{m} {measure}"]
-                   for m in CLASSICAL for measure in ("auprc", "recall5", "recall10", "recall20"))),
-    ("Results, ranking: the CNN's lead over the forest is resolved in recall at 10% flagged and in AUPRC",
-     lambda f: f["cnn-rf recall10 lo"] > 0 and f["cnn-rf auprc lo"] > 0),
-    ("Results, ranking: at the default decision the forest catches less than half as many hazard patches as "
-     "logistic regression (opposite ends of the curve)",
-     lambda f: f["rf argmax recall"] < 0.5 * f["logreg argmax recall"]),
+                   for m in CLASSICAL for measure in ("auprc", "recall5", "recall10", "recall20"))
+     and all(f[f"cnn-{m} {measure} lo"] > 0
+             for m in CLASSICAL for measure in ("auprc", "recall5", "recall10", "recall20"))),
     # -- the 95% operating point
     ("Abstract, Results, Conclusion: the classical models flag about four patches in ten (35 to 45%)",
      lambda f: all(0.35 <= f[f"{m} flagged"] <= 0.45 for m in CLASSICAL)),
+    ("Results, operating point: the two classical models have the same precision there, to a tenth of a percent",
+     lambda f: round(1000 * f["logreg precision"]) == round(1000 * f["rf precision"])),
     ("Abstract, Results, Conclusion: the CNN flags about three patches in ten (26 to 34%)",
      lambda f: 0.26 <= f["cnn flagged"] <= 0.34),
     ("Results, operating point: the share flagged does not differ between the forest and logistic regression "
@@ -113,58 +126,97 @@ CLAIMS = [
      lambda f: f["cnn fold recall min"] < f["target"] - 0.05),
     ("Abstract, Introduction, Results, Conclusion: every model falls below 90% recall in some windows",
      lambda f: all(f[f"{m} windows below 90"] >= 1 for m in MODELS_IN_TEXT)),
-    ("Results, weak stretches: the classical models have their weakest window in the same place, the CNN elsewhere",
+    ("Results, weak windows: the classical models have their weakest window in the same place, the CNN elsewhere",
      lambda f: f["logreg worst window"] == f["rf worst window"] != f["cnn worst window"]),
+    ("Results, weak windows: somewhere a detector is almost silent (under 10% flagged) and somewhere it flags most "
+     "of what it sees (over half), for logistic regression and the CNN",
+     lambda f: all(f[f"{m} flagged min"] < 0.10 and f[f"{m} flagged max"] > 0.5 for m in ("logreg", "cnn"))),
+    # -- forward check
     ("Results, forward check: every model falls short of the target",
      lambda f: all(f[f"{m} forward recall"] < f["target"] for m in MODELS_IN_TEXT)),
-    ("Results, forward check: cross-validation is no better on the same windows (forward recall is at most two "
-     "points lower), for every model",
-     lambda f: all(f[f"{m} forward recall"] > f[f"{m} cv recall on forward windows"] - 0.02 for m in MODELS_IN_TEXT)),
+    ("Results, forward check: under cross-validation the same windows fall short of the target too, for every model",
+     lambda f: all(f[f"{m} cv recall on forward windows"] < f["target"] for m in MODELS_IN_TEXT)),
+    ("Results, forward check: at an equal budget the forward models are level or behind (none more than one point "
+     "ahead of its cross-validated counterpart in recall with 10% of those patches flagged)",
+     lambda f: all(f[f"{m} forward recall10"] <= f[f"{m} cv recall10 on forward windows"] + 0.01
+                   for m in MODELS_IN_TEXT)),
+    ("Introduction, Results, Conclusion: on the windows of the forward check the CNN shows no lead in recall at 10% "
+     "flagged under either protocol (not more than one point ahead of logistic regression)",
+     lambda f: f["cnn forward recall10"] <= f["logreg forward recall10"] + 0.01
+     and f["cnn cv recall10 on forward windows"] <= f["logreg cv recall10 on forward windows"] + 0.01),
+    ("Results, forward check: to reach the target recall on those windows the CNN would have to flag more patches "
+     "than logistic regression, under either protocol",
+     lambda f: f["cnn forward tuned flagged"] > f["logreg forward tuned flagged"]
+     and f["cnn cv tuned flagged on forward windows"] > f["logreg cv tuned flagged on forward windows"]),
+    ("Results, forward check: the CNN keeps the highest AUPRC in the forward check",
+     lambda f: all(f["cnn forward auprc"] > f[f"{m} forward auprc"] for m in CLASSICAL)),
+    ("Results, forward check: the window that holds most of the hazard patches there is the CNN's worst window",
+     lambda f: f["forward richest window"] == f["cnn worst window"]),
+    # -- scene overlap, validation split
     ("Results, scene overlap: dropping shared-stop patches moves transferred recall by less than half a point",
      lambda f: all(abs(f[f"{m} recall"] - f[f"{m} strict recall"]) < 0.005 for m in MODELS_IN_TEXT)),
     ("Results, validation: validation AUPRC is below the cross-validated AUPRC for every model",
      lambda f: all(f[f"{m} val auprc"] < f[f"{m} auprc"] for m in MODELS_IN_TEXT)),
-    # -- data
-    ("Abstract, Introduction, Data: all Curiosity hazard test patches come from one image",
-     lambda f: f["min3 curiosity hazard images"] == 1),
+    ("Results, validation: at 10% flagged validation is level or flattering (no model more than one point lower "
+     "there than pooled)",
+     lambda f: all(f[f"{m} val recall10"] > f[f"{m} recall10"] - 0.01 for m in MODELS_IN_TEXT)),
     # -- hazard rule
     ("Results, hazard rule: the training rule moves recall at 10% flagged by less than two points, for every model",
      lambda f: all(f[f"{m} train-rule spread"] < 0.02 for m in MODELS_IN_TEXT)),
     ("Results, hazard rule: recall at 10% flagged rises from the 10% rule to the 30% rule, for every model",
      lambda f: all(f[f"{m} matched recall10 at 10"] < f[f"{m} matched recall10 at 30"] for m in MODELS_IN_TEXT)),
+    ("Results, hazard rule: the rule used for scoring matters more than the rule used for training, for every model",
+     lambda f: all(f[f"{m} matched recall10 at 30"] - f[f"{m} matched recall10 at 10"] > f[f"{m} train-rule spread"]
+                   for m in MODELS_IN_TEXT)),
     ("Results, hazard rule: the share flagged for the target falls from the 10% rule to the 30% rule, for every model",
      lambda f: all(f[f"{m} matched flagged at 30"] < f[f"{m} matched flagged at 10"] for m in MODELS_IN_TEXT)),
     ("Results, hazard rule: the order of the models (CNN, forest, logistic regression) in recall at 10% flagged is "
      "the same under every rule",
      lambda f: all(f[f"cnn matched recall10 at {t}"] > f[f"rf matched recall10 at {t}"]
                    > f[f"logreg matched recall10 at {t}"] for t in (10, 20, 30))),
-    # -- features, size, speed
+    # -- features
     ("Results, features: no group costs more than five points of recall at 10% flagged when removed",
      lambda f: f["largest group loss"] < 0.05),
-    ("Results, features: tier-level training lowers AUPRC (interval below zero) and leaves recall at 10% flagged "
-     "unresolved",
-     lambda f: f["tier-logreg auprc hi"] < 0 and f["tier-logreg recall10 lo"] <= 0 <= f["tier-logreg recall10 hi"]),
+    ("Results, features: the group whose removal costs the most is the local binary patterns, and both of its "
+     "losses (recall at 10% flagged, AUPRC) are resolved",
+     lambda f: f["most needed group is lbp"] == 1 and f["nolbp-logreg recall10 hi"] < 0 and f["nolbp-logreg auprc hi"] < 0),
+    ("Results, features, speed: the group whose removal costs the least recall is the gradient group, which is "
+     "also the slowest and takes about half of the extraction time (45 to 55%)",
+     lambda f: f["least needed group is the gradient group"] == 1 and f["slowest group is the gradient group"] == 1
+     and 0.45 <= f["gradient time share"] <= 0.55),
     ("Methods, Results, features: with the per-image cap neither AUPRC nor recall at 10% flagged changes measurably",
      lambda f: f["cap-logreg auprc lo"] <= 0 <= f["cap-logreg auprc hi"]
      and f["cap-logreg recall10 lo"] <= 0 <= f["cap-logreg recall10 hi"]),
+    # -- size and speed
+    ("Results, size: the forest as fitted takes most of a RAD750's 256 MB (over half, not more than all)",
+     lambda f: 0.5 < f["rf size over flight memory"] <= 1),
     ("Results, size: the compact forest's loss in AUPRC is resolved, its loss in recall at 10% flagged is not",
      lambda f: f["compact-rf auprc hi"] < 0 and f["compact-rf recall10 lo"] <= 0 <= f["compact-rf recall10 hi"]),
-    ("Introduction, Results, speed: feature extraction is nearly all of logistic regression's latency (over 95%)",
-     lambda f: f["logreg feature share"] > 0.95),
-    ("Results, speed: dropping the gradient features costs no measurable recall at 10% flagged (interval includes zero)",
-     lambda f: f["nogradient-logreg recall10 lo"] <= 0 <= f["nogradient-logreg recall10 hi"]),
-    ("Results, speed: the fast feature set costs recall at 10% flagged (interval below zero)",
-     lambda f: f["fast-logreg recall10 hi"] < 0),
+    ("Results, speed: feature extraction is nearly all of the latency of logistic regression and of the compact "
+     "forest (over 95%)",
+     lambda f: f["logreg feature share"] > 0.95 and f["rf-compact feature share"] > 0.95),
+    ("Results, speed: without the gradient features the change in recall at 10% flagged is not resolved, the loss "
+     "in AUPRC is resolved and small (under 0.02)",
+     lambda f: f["nogradient-logreg recall10 lo"] <= 0 <= f["nogradient-logreg recall10 hi"]
+     and f["nogradient-logreg auprc hi"] < 0 and f["nogradient-logreg auprc lo"] > -0.02),
+    ("Results, speed: the fast feature set is the three cheapest groups and costs recall at 10% flagged (interval "
+     "below zero)",
+     lambda f: f["fast set is the cheapest groups"] == 1 and f["fast-logreg recall10 hi"] < 0),
     ("Abstract, Introduction, Results, Conclusion: the CNN's latency is about that of the classical models on all "
      "features: above logistic regression's, below the full forest's, and within 15% of either",
      lambda f: 1 < f["cnn over logreg latency"] <= 1.15 and 0.85 <= f["cnn over rf latency"] < 1),
-    ("Results, speed: the CNN is slower than logistic regression without the gradient features and on the fast features",
-     lambda f: f["cnn over logreg-no-gradient latency"] > 1 and f["cnn over logreg-fast latency"] > 1),
-    ("Results, size: the CNN is smaller than both forests and larger than logistic regression",
-     lambda f: f["cnn over rf size"] < 1 and f["cnn over rf-compact size"] < 1 and f["cnn over logreg size"] > 1),
+    ("Introduction, Results, speed: without its gradient features logistic regression takes less than half the "
+     "CNN's time per frame",
+     lambda f: f["cnn over logreg-no-gradient latency"] > 2),
+    ("Methods: the CNN's learning rate peaks at 2e-3 (the weight decay is checked in tests/test_cnn.py)",
+     lambda f: f["cnn lr"] == 2e-3),
     # -- expert test sets
     ("Abstract, Results: the expert test sets were evaluated once",
      lambda f: f["test repeated"] == 0),
+    ("Results, expert test sets: each of the three models was evaluated",
+     lambda f: f["test models"] == len(MODELS_IN_TEXT)),
+    ("Results, expert test sets: the evaluation scored every patch of the two expert test sets",
+     lambda f: f["test curiosity patches"] == f["test patches"] and f["test mer patches"] == f["test_mer patches"]),
 ]
 
 
@@ -207,6 +259,7 @@ def table(columns: list[str], rows: list[list[str]], alignment: str, groups=None
 
 def plain(cell: str) -> str:
     """A LaTeX table cell or macro value as plain text for markdown."""
+    cell = re.sub(r"\\phantom\{[^}]*\}", "", cell)  # spacing that only the typeset table needs
     return (cell.replace("{,}", ",").replace("\\%", "%").replace("~", " ").replace("--", "\u2013")
             .replace("$", "").replace("\\quad ", "\u2026 "))
 
@@ -241,6 +294,8 @@ def dataset_inputs(artifacts: Path, macros: Macros, out: Path) -> None:
         for tier in TIERS:
             macros.add(f"{tag}{tier.capitalize()}", integer(c[tier]))
         macros.add(f"{tag}HazardShare", percent(c["hazard"] / c["patches"], 2))
+        FACTS[f"{split} hazard share"] = c["hazard"] / c["patches"]
+        FACTS[f"{split} patches"] = c["patches"]
         rows.append([SPLIT_NAMES[split], integer(c["images"]), integer(c["patches"]),
                      *[integer(c[t]) for t in TIERS], percent(c["hazard"] / c["patches"], 2)])
     write(out / "table_counts.tex", 
@@ -255,6 +310,8 @@ def dataset_inputs(artifacts: Path, macros: Macros, out: Path) -> None:
     macros.add("PatchesPerImage", str(grid))
     macros.add("DevCandidates", integer(dev["images"] * grid))
     macros.add("DevKeptShare", percent(dev["patches"] / (dev["images"] * grid), 1))
+    macros.add("DevDroppedShare", percent(1 - dev["patches"] / (dev["images"] * grid), 1),
+               "candidate patches that are less than half labeled and are never scored")
     macros.add("PooledTestHazard", integer(counts["test"]["hazard"] + counts.get("test_mer", {}).get("hazard", 0)))
     # How much of a kept patch carries no label: the features and the network see those pixels all the same.
     index = pd.read_parquet(artifacts / "patch_index.parquet", columns=["split", "label", *COUNT_COLUMNS])
@@ -273,6 +330,7 @@ def audit_inputs(audit: Path, artifacts: Path, macros: Macros, out: Path) -> Non
     integrity = json.loads((audit / "split_integrity.json").read_text(encoding="utf-8"))
     macros.add("StereoPairs", str(integrity["stereo_pairs"]))
     macros.add("StereoPairsSplit", str(integrity["stereo_pairs_split_between_train_and_val"]))
+    FACTS["stereo pairs split"] = integrity["stereo_pairs_split_between_train_and_val"]
 
     boundaries = pd.read_csv(audit / "split_boundaries.csv")
     crossing = boundaries[boundaries["separates_train_and_val"]]
@@ -297,12 +355,19 @@ def audit_inputs(audit: Path, artifacts: Path, macros: Macros, out: Path) -> Non
     macros.add("TestImagesSharedStopTrainOnly", integer(test_train["images_at_seen_position"]))
     macros.add("TestImagesWithinOneSol", integer(test["images_within_1_sol"]))
     macros.add("TestImagesWithinOneHour", integer(test["images_within_1_hour"]))
+    FACTS["test images within one hour"] = test["images_within_1_hour"]
+    macros.add("TestHazardSharedStop", integer(test["hazard_patches_at_seen_position"]),
+               "hazard test patches taken at a stop that also has training or validation images")
+    FACTS["test hazard at a seen stop"] = test["hazard_patches_at_seen_position"]
+    FACTS["test hazard"] = test["hazard_patches"]
 
     folds = pd.read_csv(audit / "cv_shared_positions.csv")
     dev_images = counts["train"]["images"] + counts["val"]["images"]
     dev_hazard = counts["train"]["hazard"] + counts["val"]["hazard"]
     macros.add("NumFolds", str(len(folds)))
     macros.add("WindowsPerFold", str(manifest["params"]["n_windows"] // len(folds)))
+    macros.add("CvFitWindowCount", str(manifest["params"]["n_windows"] - manifest["params"]["n_windows"] // len(folds)),
+               "windows a cross-validation model is fitted on")
     macros.add("FoldHazardList", ", ".join(integer(v) for v in folds["hazard_patches"]))
     macros.add("FoldHazardMin", integer(folds["hazard_patches"].min()))
     macros.add("FoldHazardMax", integer(folds["hazard_patches"].max()))
@@ -438,8 +503,8 @@ def paired_macros(path: Path, prefix: str, macros: "Macros", fact: str = "") -> 
     paired = json.loads(path.read_text(encoding="utf-8"))
     at_ten = next(b for b in paired["budgets"] if abs(b["alert_rate"] - 0.10) < 1e-9)
     if fact:
-        for measure, entry in (("recall10", at_ten["recall"]), ("auprc", paired["auprc"]),
-                               ("flagged", paired["tuned"][0]["alert_rate"])):
+        entries = [(f"recall{round(100 * b['alert_rate'])}", b["recall"]) for b in paired["budgets"]]
+        for measure, entry in (*entries, ("auprc", paired["auprc"]), ("flagged", paired["tuned"][0]["alert_rate"])):
             FACTS[f"{fact} {measure} lo"], FACTS[f"{fact} {measure} hi"] = entry["ci"]
     macros.add(f"{prefix}Auprc", signed(paired["auprc"]))
     macros.add(f"{prefix}RecallAtTen", signed(at_ten["recall"], 100, 1), "percentage points")
@@ -564,6 +629,9 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
             macros.add(f"{tag}WindowsBelowNinety", str(spread["n_windows_below_0.90"]))
             macros.add(f"{tag}MedianWindowRecall", percent(spread["recall_quartiles"][1], 0))
             macros.add(f"{tag}FlaggedMin", percent(spread["flagged_share_min"], 0))
+            FACTS.update({f"{name} flagged min": spread["flagged_share_min"],
+                          f"{name} flagged max": spread["flagged_share_max"],
+                          f"{name} precision": moved["precision"]})
             macros.add(f"{tag}FlaggedMax", percent(spread["flagged_share_max"], 0))
             macros.add(f"{tag}FoldRecallMin", percent(min(f["transferred"]["recall"] for f in result["folds"]), 1))
             macros.add(f"{tag}FoldRecallMax", percent(max(f["transferred"]["recall"] for f in result["folds"]), 1))
@@ -595,6 +663,10 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
                 macros.add(f"{tag}BatchSize", str(given["batch_size"]))
                 macros.add(f"{tag}HazardOversample", f"{given['hazard_oversample']:g}")
                 macros.add(f"{tag}CapPerImage", str(selection["cap_per_image"]))
+                if "lr" in result["params"]:  # the peak of the one-cycle schedule, written as 2 x 10^-3
+                    mantissa, exponent = f"{result['params']['lr']:.0e}".split("e")
+                    macros.add(f"{tag}LearningRate", f"${mantissa}\\times10^{{{int(exponent)}}}$")
+                    FACTS[f"{name} lr"] = result["params"]["lr"]
                 fitted = [fold["n_fit"] for fold in result["folds"]]
                 macros.add(f"{tag}FitPatchesMin", integer(min(fitted)), "patches a fold's network is fitted on")
                 macros.add(f"{tag}FitPatchesMax", integer(max(fitted)))
@@ -645,33 +717,56 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
             macros.add(f"{tag}ValRecallAtTen", percent(budget(scored, 0.10)["recall"], 0))
             macros.add(f"{tag}ValStrictRecallAtTen", percent(budget(strict, 0.10)["recall"], 0))
             macros.add(f"{tag}ValTunedPrecision", percent(tuned["precision"], 1))
+            FACTS.update({f"{name} val tuned precision": tuned["precision"],
+                          f"{name} val recall10": budget(scored, 0.10)["recall"]})
             macros.add(f"{tag}ValTunedFlagged", percent(tuned["alert_rate"], 0))
             macros.add(f"{tag}ValStrictTunedFlagged", percent(strict["tuned"][0]["alert_rate"], 0))
 
     for name, result in forward.items():
         tag, scored = MODEL_MACRO[name], result["eval"]
         moved = scored["transferred"]
-        FACTS[f"{name} forward recall"] = moved["recall"]
+        FACTS.update({f"{name} forward recall": moved["recall"], f"{name} forward auprc": scored["hazard_curve"]["auprc"],
+                      f"{name} forward recall10": budget(scored, 0.10)["recall"]})
         macros.add(f"{tag}ForwardRecall", percent(moved["recall"], 0))
         macros.add(f"{tag}ForwardFlagged", percent(moved["alert_rate"], 0))
         macros.add(f"{tag}ForwardAuprc", decimal(scored["hazard_curve"]["auprc"]))
         macros.add(f"{tag}ForwardRecallAtTen", percent(budget(scored, 0.10)["recall"], 0))
+        macros.add(f"{tag}ForwardTunedFlagged", percent(scored["tuned"][0]["alert_rate"], 0),
+                   "share of the forward check's patches that must be flagged for the target recall, tuned on them")
+        FACTS[f"{name} forward tuned flagged"] = scored["tuned"][0]["alert_rate"]
     if forward:
         first = next(iter(forward.values()))
         macros.add("ForwardFitWindows", f"{first['fit_windows'][0]}--{first['fit_windows'][1]}")
         macros.add("ForwardCalibrationWindows", f"{first['calibration_windows'][0]}--{first['calibration_windows'][1]}")
         macros.add("ForwardEvalWindows", f"{first['eval_windows'][0]}--{first['eval_windows'][1]}")
         macros.add("ForwardHazard", integer(first["eval"]["support"]["hazard"]))
+        macros.add("ForwardFitWindowCount", str(first["fit_windows"][1] - first["fit_windows"][0] + 1))
         low, high = first["eval_windows"]
         for name, result in cv.items():  # the same windows under cross-validation, at the transferred thresholds
             late = [w for w in result["windows"] if low <= w["window"] <= high]
             hazard = sum(w["n_hazard"] for w in late)
             if hazard:
                 recall = 1 - sum(w["missed"] for w in late) / hazard
+                flagged = sum(w["flagged_share"] * w["n"] for w in late) / sum(w["n"] for w in late)
                 FACTS[f"{name} cv recall on forward windows"] = recall
                 macros.add(f"{MODEL_MACRO[name]}CvRecallOnForwardWindows", percent(recall, 0),
                            "cross-validated recall on the windows the forward check scores")
+                macros.add(f"{MODEL_MACRO[name]}CvFlaggedOnForwardWindows", percent(flagged, 0),
+                           "share of those windows' patches flagged at the transferred thresholds")
+            # Ranked among the patches of these windows only (scripts/score_windows.py), to compare at an equal budget.
+            alone = results / "forward_windows" / f"{name}__cv5.json"
+            if alone.exists():
+                late_scores = json.loads(alone.read_text(encoding="utf-8"))
+                if late_scores["windows"] != [low, high]:
+                    raise ValueError(f"{alone} covers the windows {late_scores['windows']}, the forward check scores "
+                                     f"{[low, high]}: rerun scripts/score_windows.py")
+                at_ten = next(b["recall"] for b in late_scores["scored"]["budgets"] if abs(b["alert_rate"] - 0.10) < 1e-9)
+                FACTS[f"{name} cv recall10 on forward windows"] = at_ten
+                FACTS[f"{name} cv tuned flagged on forward windows"] = late_scores["scored"]["flagged_share_for_target"]
+                macros.add(f"{MODEL_MACRO[name]}CvRecallAtTenOnForwardWindows", percent(at_ten, 0),
+                           "cross-validated recall with 10% of the patches of those windows flagged")
         richest = max(first["windows"], key=lambda w: w["n_hazard"])
+        FACTS["forward richest window"] = richest["window"]
         macros.add("ForwardRichestWindow", str(richest["window"]))
         macros.add("ForwardRichestWindowHazard", integer(richest["n_hazard"]),
                    "hazard patches in the one evaluation window that holds the most")
@@ -752,8 +847,12 @@ def ablation_inputs(folder: Path, results: Path, compute: Path, macros: Macros, 
         most, least = max(loss, key=loss.get), min(loss, key=loss.get)
         if len(loss) == len(GROUP_LABELS):
             FACTS["largest group loss"] = loss[most]
+            FACTS["most needed group is lbp"] = float(most == "lbp")
+            FACTS["least needed group is the gradient group"] = float(least == "gradient")
         macros.add("MostNeededGroup", GROUP_ADJECTIVES[most])
         macros.add("MostNeededGroupLoss", f"{100 * loss[most]:.1f}", "percentage points of recall at 10% flagged lost without it")
+        macros.add("MostNeededGroupAuprc", decimal(without[most]["eval"]["hazard_curve"]["auprc"]),
+                   "AUPRC of logistic regression without that group")
         macros.add("LeastNeededGroup", GROUP_ADJECTIVES[least])
         macros.add("LeastNeededGroupLoss", f"{100 * loss[least]:.1f}")
     for name, tag in (("logreg-tier", "LogregTier"), ("rf-tier", "ForestTier"), ("logreg-cap20", "LogregCap"),
@@ -792,6 +891,15 @@ def ablation_inputs(folder: Path, results: Path, compute: Path, macros: Macros, 
     paired_macros(folder / "logreg_vs_logreg-fast__compare.json", "FastMinusLogreg", macros, fact="fast-logreg")
     paired_macros(folder / "logreg_vs_logreg-no-gradient__compare.json", "NoGradientMinusLogreg", macros,
                   fact="nogradient-logreg")
+    paired_macros(folder / "logreg_vs_logreg-no-lbp__compare.json", "NoLbpMinusLogreg", macros, fact="nolbp-logreg")
+    # A second training of the CNN with another seed, on the validation split: how much one training differs from the next.
+    reseeded = folder / "cnn-seed1__split.json"
+    if reseeded.exists():
+        again = json.loads(reseeded.read_text(encoding="utf-8"))["eval"]
+        macros.add("CnnOtherSeedValAuprc", decimal(again["hazard_curve"]["auprc"]))
+        macros.add("CnnOtherSeedValRecallAtTen", percent(budget(again, 0.10)["recall"], 0))
+        FACTS.update({"cnn other seed val auprc": again["hazard_curve"]["auprc"],
+                      "cnn other seed val recall10": budget(again, 0.10)["recall"]})
 
 
 RULE_WORDS = {10: "Ten", 20: "Twenty", 30: "Thirty"}
@@ -865,9 +973,17 @@ def sensitivity_inputs(folder: Path, macros: Macros, out: Path) -> None:
                "points of recall at 10% flagged between the loosest and the strictest rule, smallest over the models")
     macros.add("MatchedRuleShiftMax", f"{100 * max(shifts):.0f}")
     rules = [f"{100 * t:.0f}\\%" for t in thresholds]
+
+    def padded(width: str) -> list[str]:
+        """The rule headings, widened by invisible text: a spanning heading wider than its columns would
+        otherwise push all of its extra width into the last of them."""
+        return [f"\\phantom{{{width}}}{rule}" for rule in rules]
+
     write(out / "table_sensitivity.tex", table(
-        ["Model", "Trained at", *rules, *rules, *rules], rows, "ll" + "r" * (3 * len(rules)),
-        groups=[("", 2), ("AUPRC", len(rules)), ("Recall at 10\\%", len(rules)), ("Flagged", len(rules))]))
+        ["Model", "Trained under", *padded("00."), *padded("0."), *padded("0.")], rows,
+        "ll" + "r" * (3 * len(rules)),
+        groups=[("", 2), ("AUPRC, scored under", len(rules)), ("Recall, scored under", len(rules)),
+                ("Flagged, scored under", len(rules))]))
 
 
 
@@ -887,6 +1003,7 @@ def compute_inputs(folder: Path, macros: Macros, out: Path) -> None:
             macros.add(f"FeatureShare{word}", percent(groups[group] / sum(groups.values()), 0),
                        "share of the summed feature-group times")
     slowest = max(groups, key=groups.get)
+    FACTS["slowest group is the gradient group"] = float(slowest == "gradient")
     if "gradient" in groups:
         FACTS["gradient time share"] = groups["gradient"] / sum(groups.values())
     macros.add("SlowestFeatureGroup", GROUP_ADJECTIVES[slowest])
@@ -907,6 +1024,13 @@ def compute_inputs(folder: Path, macros: Macros, out: Path) -> None:
         rows.append([label, str(model["n_features"]), size_text(model["size_bytes"]), milliseconds(features_ms),
                      milliseconds(model["predict_ms_per_frame"]), milliseconds(model["latency_ms_per_frame"]),
                      pct(model.get("recall_at_10"), 0)])
+    if "logreg-fast" in by_name:  # "the three cheapest groups": the fast set is the cheapest groups, none skipped
+        n_fast = sum(1 for g in groups if g in by_name["logreg-fast"].get("feature_groups", ()))
+        cheapest = sorted(groups, key=groups.get)[:n_fast]
+        FACTS["fast set is the cheapest groups"] = float(
+            n_fast == 3 and set(cheapest) == set(by_name["logreg-fast"].get("feature_groups", ())))
+    if "rf" in by_name:
+        FACTS["rf size over flight memory"] = by_name["rf"]["size_bytes"] / 256e6
     if {"logreg", "logreg-fast"} <= set(by_name):
         macros.add("FastTimesFaster",
                    f"{by_name['logreg']['latency_ms_per_frame'] / by_name['logreg-fast']['latency_ms_per_frame']:.0f}",
@@ -924,8 +1048,9 @@ def compute_inputs(folder: Path, macros: Macros, out: Path) -> None:
         macros.add("CnnSecondsPerFrameAtFlightClock",
                    f"{cnn['macs_per_patch'] * cnn['patches_per_frame'] / 200e6:.0f}",
                    "seconds per frame at 200 million multiply-accumulates per second")
-        FACTS["cnn latency"] = cnn["latency_ms_per_frame"]
-        FACTS["cnn size"] = cnn["size_bytes"]
+        if "n_stored_numbers" in cnn:
+            macros.add("CnnStoredNumbers", integer(cnn["n_stored_numbers"]),
+                       "parameters and the running statistics of batch normalization")
     measured_elsewhere = folder.parent / "recall_vs_compute.csv"
     if measured_elsewhere.exists():
         others = pd.read_csv(measured_elsewhere)
@@ -935,23 +1060,26 @@ def compute_inputs(folder: Path, macros: Macros, out: Path) -> None:
             tag = MODEL_MACRO[row["model"]]
             macros.add(f"{tag}LatencyMsPerFrame", milliseconds(row["latency_ms"]))
             macros.add(f"{tag}BenchSize", size_text(row["size_bytes"]))
-            for other, (_, other_tag) in COMPUTE_MODELS.items():
+            for other in COMPUTE_MODELS:
                 if other in by_name and row["model"] == "cnn":
                     FACTS[f"cnn over {other} latency"] = row["latency_ms"] / by_name[other]["latency_ms_per_frame"]
                     FACTS[f"cnn over {other} size"] = row["size_bytes"] / by_name[other]["size_bytes"]
             if "logreg" in by_name:
                 macros.add(f"{tag}TimesSlowerThanLogreg",
                            f"{row['latency_ms'] / by_name['logreg']['latency_ms_per_frame']:.1f}")
+            if "logreg-no-gradient" in by_name and row["model"] == "cnn":
+                FACTS["cnn over logreg-no-gradient latency"] = (
+                    row["latency_ms"] / by_name["logreg-no-gradient"]["latency_ms_per_frame"])
             if "logreg-fast" in by_name:
                 macros.add(f"{tag}TimesSlowerThanFast",
-                           f"{row['latency_ms'] / by_name['logreg-fast']['latency_ms_per_frame']:.0f}")
+                           f"{row['latency_ms'] / by_name['logreg-fast']['latency_ms_per_frame']:.1f}")
             if "rf" in by_name:
                 macros.add(f"{tag}TimesSmallerThanForest", f"{by_name['rf']['size_bytes'] / row['size_bytes']:.0f}")
             rows.append([MODEL_NAMES[row["model"]], "pixels", size_text(row["size_bytes"]), "--",
                          milliseconds(row["latency_ms"]), milliseconds(row["latency_ms"]), pct(row["recall_at_10"], 0)])
     if rows:
         write(out / "table_compute.tex", table(
-            ["Model", "Inputs", "Size", "Features", "Model", "Total", "Recall (\\%)"], rows, "lrrrrrr",
+            ["Model", "Inputs", "Size", "Features", "Classifier", "Total", "Recall (\\%)"], rows, "lrrrrrr",
             groups=[("", 3), ("Milliseconds per frame", 3), ("", 1)]))
 
 
@@ -969,13 +1097,24 @@ def test_inputs(folder: Path, macros: Macros, out: Path) -> None:
     if not runs:
         return
     first = next(iter(runs.values()))
+    for name, result in runs.items():  # one table: every model must have scored the same patches
+        for source, scored in result["sources"].items():
+            reference = first["sources"].get(source)
+            if reference is None or (scored["n"], scored["hazard"]["n"]) != (reference["n"], reference["hazard"]["n"]):
+                raise ValueError(f"{name} scored other {source} test patches than {next(iter(runs))}: "
+                                 "the test results do not belong to one evaluation")
     macros.add("TestEvaluatedOn", first["evaluated_on"])
     FACTS["test repeated"] = float(any(result.get("repeated") for result in runs.values()))
+    FACTS["test models"] = len(runs)
     if FACTS["test repeated"]:  # the summary words this differently; the report's own sentence is checked in CLAIMS
         macros.add("TestRepeated", "yes", "a test result was replaced by a second evaluation (--overwrite)")
+    def share(value) -> str:  # a test set without patches of a risk level has no recall for it
+        return "--" if value is None else percent(value, 0)
+
     for source, word in TEST_SOURCES.items():
         if source in first["sources"]:
             scored = first["sources"][source]
+            FACTS[f"test {source} patches"] = scored["n"]
             macros.add(f"Test{word}Patches", integer(scored["n"]))
             macros.add(f"Test{word}HazardPatches", integer(scored["hazard"]["n"]))
             macros.add(f"Test{word}HazardImages", integer(scored["hazard"]["n_images"]))
@@ -991,8 +1130,8 @@ def test_inputs(folder: Path, macros: Macros, out: Path) -> None:
                 continue
             hazard, recall = scored["hazard"], scored["recall_default"]
             macros.add(f"{tag}Test{word}Accuracy", percent(scored["accuracy_default"], 0))
-            macros.add(f"{tag}Test{word}SafeRecall", percent(recall["safe"], 0))
-            macros.add(f"{tag}Test{word}CautionRecall", percent(recall["caution"], 0))
+            macros.add(f"{tag}Test{word}SafeRecall", share(recall["safe"]))
+            macros.add(f"{tag}Test{word}CautionRecall", share(recall["caution"]))
             macros.add(f"{tag}Test{word}MacroF", decimal(scored["eval"]["argmax"]["macro_f1"], 2))
             macros.add(f"{tag}Test{word}HazardCaught", integer(hazard["caught_at_threshold"]))
             macros.add(f"{tag}Test{word}HazardCaughtDefault", integer(hazard["caught_default"]))
@@ -1007,9 +1146,12 @@ def test_inputs(folder: Path, macros: Macros, out: Path) -> None:
                     f"{hazard['caught_at_threshold']} of {hazard['n']}", pct(scored["flagged_share_at_threshold"], 0)]
         rows.append(row)
     columns = ["Accuracy", "Safe", "Caution", "Hazard", "Flagged"]
+    sizes = {source: (f" ({integer(first['sources'][source]['n'])} patches)" if source in first["sources"] else "")
+             for source in TEST_SOURCES}
     write(out / "table_test.tex", table(
         ["Model", *columns, *columns], rows, "l" + "r" * 10,
-        groups=[("", 1), ("Curiosity expert test set", 5), ("MER expert test set", 5)]))
+        groups=[("", 1), (f"Curiosity expert test set{sizes['curiosity']}", 5),
+                (f"MER expert test set{sizes['mer']}", 5)]))
 
 
 def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> None:
@@ -1074,8 +1216,13 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
                          + (f", {t('CnnCvStrictRecall')} instead of {t('CnnCvRecall')} (CNN)."
                             if macros.has("CnnCvStrictRecall") else "."))
         if macros.has("LogregSize", "ForestSize"):
-            third = (f"; CNN {t('CnnParameters')} parameters ({t('CnnSize')})" if macros.has("CnnParameters") else "")
-            notes.append(f"- Size: logistic regression {t('LogregParameters')} parameters ({t('LogregSize')}); random "
+            third = ""
+            if macros.has("CnnParameters", "CnnStoredNumbers"):
+                third = (f"; CNN {t('CnnParameters')} parameters, {t('CnnStoredNumbers')} stored numbers with the "
+                         f"batch-normalization statistics ({t('CnnSize')})")
+            elif macros.has("CnnParameters"):
+                third = f"; CNN {t('CnnParameters')} parameters ({t('CnnSize')})"
+            notes.append(f"- Size: logistic regression {t('LogregParameters')} stored numbers ({t('LogregSize')}); random "
                          f"forest {t('ForestTrees')} trees, {t('ForestNodesMillions')} million nodes, about "
                          f"{t('ForestSize')} at 16 bytes per node{third}.")
         if macros.has("ForestCompactSize", "CompactMinusForestRecallAtTen"):

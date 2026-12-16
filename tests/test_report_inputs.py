@@ -62,6 +62,10 @@ def test_macros_reject_bad_and_repeated_names(gen, tmp_path):
     assert "\\newcommand{\\DevPatches}{591{,}209} % train + validation" in (tmp_path / "numbers.tex").read_text()
 
 
+def test_spacing_for_the_typeset_table_stays_out_of_the_markdown_form(gen):
+    assert gen.plain("\\phantom{00}10\\%") == "10%"
+
+
 def test_table_with_grouped_header_and_its_markdown_form(gen, tmp_path):
     tex = gen.table(["Model", "Recall", "Flagged", "Lowest"], [["Logistic regression", "94.9", "42", "64"]], "lrrr",
                     groups=[("", 1), ("Pooled", 2), ("By window", 1)])
@@ -157,6 +161,34 @@ def test_expert_test_results_become_one_table_with_hazard_as_counts(gen, tmp_pat
     assert again.has("TestRepeated") and gen.FACTS["test repeated"] == 1
     once = [check for sentence, check in gen.CLAIMS if "evaluated once" in sentence]
     assert len(once) == 1 and not once[0](gen.FACTS)
+    # two of the three models: the report's "each of the three models" is checked too
+    every = [check for sentence, check in gen.CLAIMS if "each of the three models was evaluated" in sentence]
+    assert gen.FACTS["test models"] == 2 and len(every) == 1 and not every[0](gen.FACTS)
+    # the counts it scored are what the report compares with the patch dataset's own
+    assert (gen.FACTS["test curiosity patches"], gen.FACTS["test mer patches"]) == (7162, 3458)
+
+
+def test_expert_test_results_of_different_patches_are_refused(gen, tmp_path, monkeypatch):
+    """One table needs one evaluation: a model scored on other patches (an older patch dataset, say) stops the run."""
+    monkeypatch.setattr(gen, "FACTS", {})
+    folder, out = tmp_path / "test", tmp_path / "out"
+    folder.mkdir(), out.mkdir()
+    (folder / "logreg__test.json").write_text(json.dumps(expert_result(
+        "logreg", 591209, (0.7, 0.72, 0.68, 7, 1, 7, 0.41), (0.5, 0.45, 0.55, 37, 3, 30, 0.6))))
+    other = expert_result("cnn", 299180, (0.81, 0.85, 0.76, 9, 2, 6, 0.30), (0.52, 0.4, 0.6, 37, 3, 20, 0.44))
+    (folder / "cnn__test.json").write_text(json.dumps(other))
+    with pytest.raises(ValueError, match="cnn scored other curiosity test patches than logreg"):
+        gen.test_inputs(folder, gen.Macros(), out)
+    assert not (out / "table_test.tex").exists()
+
+    # a test set without patches of one risk level has no recall for it: a dash, not a crash
+    for name in ("logreg", "cnn"):
+        result = expert_result(name, 1000, (0.7, 0.72, None, 7, 1, 7, 0.41), (0.5, 0.45, 0.55, 37, 3, 30, 0.6))
+        (folder / f"{name}__test.json").write_text(json.dumps(result))
+    macros = gen.Macros()
+    gen.test_inputs(folder, macros, out)
+    assert macros.text("CnnTestCuriosityCautionRecall") == "\u2013"
+    assert " & 72 & -- & 7 of 7 & " in (out / "table_test.tex").read_text()
 
 
 @pytest.fixture(scope="module")

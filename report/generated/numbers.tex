@@ -36,6 +36,7 @@
 \newcommand{\PatchesPerImage}{64}
 \newcommand{\DevCandidates}{1{,}028{,}096}
 \newcommand{\DevKeptShare}{57.5\%}
+\newcommand{\DevDroppedShare}{42.5\%} % candidate patches that are less than half labeled and are never scored
 \newcommand{\PooledTestHazard}{44}
 \newcommand{\MeanUnlabeledShare}{9\%} % of the pixels of a training or validation patch
 \newcommand{\HazardMeanUnlabeledShare}{21\%}
@@ -59,8 +60,10 @@
 \newcommand{\TestImagesSharedStopTrainOnly}{137}
 \newcommand{\TestImagesWithinOneSol}{195}
 \newcommand{\TestImagesWithinOneHour}{0}
+\newcommand{\TestHazardSharedStop}{7} % hazard test patches taken at a stop that also has training or validation images
 \newcommand{\NumFolds}{5}
 \newcommand{\WindowsPerFold}{8}
+\newcommand{\CvFitWindowCount}{32} % windows a cross-validation model is fitted on
 \newcommand{\FoldHazardList}{693, 1{,}512, 1{,}072, 1{,}450, 1{,}744}
 \newcommand{\FoldHazardMin}{693}
 \newcommand{\FoldHazardMax}{1{,}744}
@@ -245,6 +248,7 @@
 \newcommand{\CnnBatchSize}{256}
 \newcommand{\CnnHazardOversample}{5}
 \newcommand{\CnnCapPerImage}{20}
+\newcommand{\CnnLearningRate}{$2\times10^{-3}$}
 \newcommand{\CnnFitPatchesMin}{238{,}404} % patches a fold's network is fitted on
 \newcommand{\CnnFitPatchesMax}{241{,}361}
 \newcommand{\CnnFitMinutes}{11} % per fit, on the laptop's GPU
@@ -274,21 +278,31 @@
 \newcommand{\LogregForwardFlagged}{27\%}
 \newcommand{\LogregForwardAuprc}{0.098}
 \newcommand{\LogregForwardRecallAtTen}{72\%}
+\newcommand{\LogregForwardTunedFlagged}{34\%} % share of the forward check's patches that must be flagged for the target recall, tuned on them
 \newcommand{\ForestForwardRecall}{84\%}
 \newcommand{\ForestForwardFlagged}{29\%}
 \newcommand{\ForestForwardAuprc}{0.109}
 \newcommand{\ForestForwardRecallAtTen}{66\%}
+\newcommand{\ForestForwardTunedFlagged}{59\%} % share of the forward check's patches that must be flagged for the target recall, tuned on them
 \newcommand{\CnnForwardRecall}{83\%}
 \newcommand{\CnnForwardFlagged}{26\%}
 \newcommand{\CnnForwardAuprc}{0.153}
 \newcommand{\CnnForwardRecallAtTen}{67\%}
+\newcommand{\CnnForwardTunedFlagged}{65\%} % share of the forward check's patches that must be flagged for the target recall, tuned on them
 \newcommand{\ForwardFitWindows}{0--23}
 \newcommand{\ForwardCalibrationWindows}{24--31}
 \newcommand{\ForwardEvalWindows}{32--39}
 \newcommand{\ForwardHazard}{717}
+\newcommand{\ForwardFitWindowCount}{24}
 \newcommand{\LogregCvRecallOnForwardWindows}{85\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\LogregCvFlaggedOnForwardWindows}{20\%} % share of those windows' patches flagged at the transferred thresholds
+\newcommand{\LogregCvRecallAtTenOnForwardWindows}{72\%} % cross-validated recall with 10% of the patches of those windows flagged
 \newcommand{\ForestCvRecallOnForwardWindows}{85\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\ForestCvFlaggedOnForwardWindows}{26\%} % share of those windows' patches flagged at the transferred thresholds
+\newcommand{\ForestCvRecallAtTenOnForwardWindows}{69\%} % cross-validated recall with 10% of the patches of those windows flagged
 \newcommand{\CnnCvRecallOnForwardWindows}{77\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\CnnCvFlaggedOnForwardWindows}{16\%} % share of those windows' patches flagged at the transferred thresholds
+\newcommand{\CnnCvRecallAtTenOnForwardWindows}{72\%} % cross-validated recall with 10% of the patches of those windows flagged
 \newcommand{\ForwardRichestWindow}{34}
 \newcommand{\ForwardRichestWindowHazard}{505} % hazard patches in the one evaluation window that holds the most
 \newcommand{\ForestMinusLogregAuprc}{$+0.009$ [$-0.012$, $+0.040$]}
@@ -331,6 +345,7 @@
 \newcommand{\BestSingleGroupCount}{4}
 \newcommand{\MostNeededGroup}{local-binary-pattern}
 \newcommand{\MostNeededGroupLoss}{3.2} % percentage points of recall at 10% flagged lost without it
+\newcommand{\MostNeededGroupAuprc}{0.137} % AUPRC of logistic regression without that group
 \newcommand{\LeastNeededGroup}{gradient and edge}
 \newcommand{\LeastNeededGroupLoss}{0.2}
 \newcommand{\LogregTierAuprc}{0.179}
@@ -375,6 +390,9 @@
 \newcommand{\NoGradientMinusLogregAuprc}{$-0.007$ [$-0.011$, $-0.002$]}
 \newcommand{\NoGradientMinusLogregRecallAtTen}{$-0.2$ [$-0.6$, $+0.5$]} % percentage points
 \newcommand{\NoGradientMinusLogregFlagged}{$-0.3$ [$-1.9$, $+0.5$]} % percentage points of patches flagged at the target recall
+\newcommand{\NoLbpMinusLogregAuprc}{$-0.057$ [$-0.096$, $-0.024$]}
+\newcommand{\NoLbpMinusLogregRecallAtTen}{$-3.2$ [$-5.4$, $-0.8$]} % percentage points
+\newcommand{\NoLbpMinusLogregFlagged}{$+3.4$ [$+0.3$, $+5.9$]} % percentage points of patches flagged at the target recall
 \newcommand{\LabelsChangedAtTen}{755} % training and validation patches whose tier differs from the reference rule
 \newcommand{\LabelsChangedAtThirty}{579} % training and validation patches whose tier differs from the reference rule
 \newcommand{\LogregMatchedAuprcAtTen}{0.187}
@@ -450,8 +468,9 @@
 \newcommand{\CnnMacsPerFrameBillions}{3.1}
 \newcommand{\CnnMsPerPatch}{1.4}
 \newcommand{\CnnSecondsPerFrameAtFlightClock}{15} % seconds per frame at 200 million multiply-accumulates per second
+\newcommand{\CnnStoredNumbers}{241{,}828} % parameters and the running statistics of batch normalization
 \newcommand{\CnnLatencyMsPerFrame}{89.5}
 \newcommand{\CnnBenchSize}{967~kB}
 \newcommand{\CnnTimesSlowerThanLogreg}{1.1}
-\newcommand{\CnnTimesSlowerThanFast}{8}
+\newcommand{\CnnTimesSlowerThanFast}{7.6}
 \newcommand{\CnnTimesSmallerThanForest}{228}

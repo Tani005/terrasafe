@@ -49,7 +49,7 @@ At the threshold that reaches 95% recall on the other folds. The last two column
 - Random forest minus logistic regression, paired over the same resampled windows: recall at 10% flagged +2.9 [+0.9, +5.1] points, AUPRC +0.009 [-0.012, +0.040], patches flagged for the target with thresholds tuned on the scored patches -0.1 [-2.6, +2.7] points.
 - Forward in time (fit on windows 0–23, threshold from 24–31, scored on 32–39): hazard recall 91% (logistic regression) and 84% (random forest) against a target of 95%, flagging 27% and 29% of the patches; CNN 83%, flagging 26%.
 - Without the 25,707 patches taken at a rover stop their model also trained on: recall 94.8% instead of 94.9% (logistic regression), 94.6% instead of 94.7% (random forest), 94.3% instead of 94.5% (CNN).
-- Size: logistic regression 256 parameters (1.0 kB); random forest 300 trees, 13.8 million nodes, about 221 MB at 16 bytes per node; CNN 241,124 parameters (967 kB).
+- Size: logistic regression 256 stored numbers (1.0 kB); random forest 300 trees, 13.8 million nodes, about 221 MB at 16 bytes per node; CNN 241,124 parameters, 241,828 stored numbers with the batch-normalization statistics (967 kB).
 - A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.26 million nodes (4.1 MB). Compact minus full forest: recall at 10% flagged -1.4 [-3.3, +0.1] points, AUPRC -0.016 [-0.030, -0.005], patches flagged for the target with tuned thresholds -0.8 [-2.9, +1.6] points.
 - Logistic regression variants (AUPRC, recall at 10% flagged): predicting the three risk levels directly 0.179, 71%; fitting on every hazard patch and at most 20 others per image 0.198, 70%; as reported above 0.194, 71%.
 
@@ -88,7 +88,7 @@ Logistic regression under the same cross-validation, on each feature group alone
 
 Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: the rule the training patches were labeled with. Columns within each block: the rule the held-out patches are scored against. Recall at 10% is the hazard recall (%) with 10% of the patches flagged. Flagged is the share of patches (%) that has to be flagged to reach the target recall, with the threshold chosen on the scored patches themselves.
 
-| Model | Trained at | AUPRC: 10% | AUPRC: 20% | AUPRC: 30% | Recall at 10%: 10% | Recall at 10%: 20% | Recall at 10%: 30% | Flagged: 10% | Flagged: 20% | Flagged: 30% |
+| Model | Trained under | AUPRC, scored under: 10% | AUPRC, scored under: 20% | AUPRC, scored under: 30% | Recall, scored under: 10% | Recall, scored under: 20% | Recall, scored under: 30% | Flagged, scored under: 10% | Flagged, scored under: 20% | Flagged, scored under: 30% |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Logistic regression | 10% | 0.187 | 0.193 | 0.195 | 68 | 71 | 73 | 45 | 41 | 39 |
 |  | 20% | 0.187 | 0.194 | 0.197 | 67 | 71 | 73 | 46 | 41 | 39 |
@@ -105,7 +105,7 @@ Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: 
 
 One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). The CNN reads pixels and is timed in PyTorch on the same single thread. Size counts 4 bytes per stored number for logistic regression and the CNN, and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. These numbers rank the models by cost; they do not predict flight hardware.
 
-| Model | Inputs | Size | Milliseconds per frame: Features | Milliseconds per frame: Model | Milliseconds per frame: Total | Recall (%) |
+| Model | Inputs | Size | Milliseconds per frame: Features | Milliseconds per frame: Classifier | Milliseconds per frame: Total | Recall (%) |
 |---|---|---|---|---|---|---|
 | Logistic regression | 42 | 1.0 kB | 83.6 | 0.10 | 83.7 | 71 |
 | … without gradient features | 38 | 928 bytes | 40.0 | 0.11 | 40.1 | 71 |
