@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import math
 import time
+import warnings
 
 import numpy as np
 import torch
+from threadpoolctl import threadpool_info
 from torch import nn
 
 DEFAULT_WIDTHS = (32, 64, 128, 128)
@@ -34,6 +36,23 @@ def pick_device(device: str | None = None) -> torch.device:
     if torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def keep_cpu_safe(device: torch.device) -> None:
+    """Hold PyTorch to one CPU thread when a second OpenMP runtime is loaded in this process.
+
+    Anaconda's scikit-learn and the PyTorch wheel each bring their own OpenMP
+    library on macOS. Once both are loaded, a multi-threaded convolution on the
+    CPU crashes the interpreter (a segmentation fault, with no Python error).
+    One thread is slower and safe. Training on a GPU is not affected.
+    """
+    if device.type != "cpu" or torch.get_num_threads() == 1:
+        return
+    runtimes = {pool.get("filepath") for pool in threadpool_info() if pool.get("user_api") == "openmp"}
+    if len(runtimes) > 1:
+        warnings.warn("two OpenMP runtimes are loaded (scikit-learn's and PyTorch's); running PyTorch on one CPU "
+                      "thread, because several threads crash in this setup", RuntimeWarning, stacklevel=3)
+        torch.set_num_threads(1)
 
 
 class PatchNet(nn.Module):
@@ -82,6 +101,7 @@ def count_macs(module: nn.Module, patch_size: int = 128) -> int:
     module.eval()
     try:
         device = next(module.parameters()).device
+        keep_cpu_safe(device)
         with torch.no_grad():
             module(torch.zeros(1, 1, patch_size, patch_size, device=device))
     finally:
@@ -122,6 +142,7 @@ class CnnModel:
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
         device = pick_device(self.device)
+        keep_cpu_safe(device)
         self.classes_ = np.unique(y)
         target = np.searchsorted(self.classes_, y)
         n_classes = len(self.classes_)
@@ -174,6 +195,7 @@ class CnnModel:
         if X.ndim != 3:
             raise ValueError(f"X must be [n, height, width] patches, got shape {X.shape}")
         device = next(self.net_.parameters()).device
+        keep_cpu_safe(device)
         out = np.empty((len(X), len(self.classes_)), dtype=np.float64)
         with torch.no_grad():
             for start in range(0, len(X), batch_size):

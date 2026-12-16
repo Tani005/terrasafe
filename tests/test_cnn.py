@@ -87,3 +87,20 @@ def test_the_cnn_goes_through_the_shared_protocols(tiny):
     assert cv["protocol"] == "cv5" and len(cv["folds"]) == 5
     assert held_out["tier_proba"].shape == (cv["eval"]["n"], 3)
     assert all(fold["n_fit"] <= len(fit_rows) for fold in cv["folds"])
+
+
+def test_cpu_runs_fall_back_to_one_thread_when_two_openmp_runtimes_are_loaded(monkeypatch):
+    two = [{"user_api": "openmp", "filepath": "/a/libomp.dylib"}, {"user_api": "openmp", "filepath": "/b/libomp.dylib"},
+           {"user_api": "blas", "filepath": "/c/libopenblas.dylib"}]
+    calls = []
+    monkeypatch.setattr(cnn.torch, "get_num_threads", lambda: 4)
+    monkeypatch.setattr(cnn.torch, "set_num_threads", calls.append)
+    monkeypatch.setattr(cnn, "threadpool_info", lambda: two[:1] + two[2:])
+    cnn.keep_cpu_safe(torch.device("cpu"))
+    assert calls == []  # one runtime: nothing to do
+    monkeypatch.setattr(cnn, "threadpool_info", lambda: two)
+    cnn.keep_cpu_safe(torch.device("mps"))
+    assert calls == []  # the GPU is not affected
+    with pytest.warns(RuntimeWarning, match="two OpenMP runtimes"):
+        cnn.keep_cpu_safe(torch.device("cpu"))
+    assert calls == [1]
