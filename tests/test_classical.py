@@ -711,6 +711,41 @@ def test_results_survive_a_json_round_trip(data, tmp_path):
         classical.save_result({**split, "name": "runs/logreg"}, out)
 
 
+def test_stored_predictions_are_scored_on_a_stretch_of_windows_by_itself(data, tiny_artifacts, tmp_path, capsys):
+    """scripts/score_windows.py: what the forward check is set beside, at an equal share flagged."""
+    index, X = data
+    _, held_out = classical.run_cv(classical.make_logreg, X, index, name="logreg", n_boot=0, return_predictions=True)
+    classical.save_predictions(held_out, tmp_path / "held_out" / "logreg__cv5.npz", {"name": "logreg"})
+    spec = importlib.util.spec_from_file_location(
+        "score_windows", Path(__file__).resolve().parents[1] / "scripts" / "score_windows.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    common = ["logreg", "--artifacts", str(tiny_artifacts), "--predictions", str(tmp_path / "held_out"),
+              "--out", str(tmp_path / "late")]
+    assert cli.main(common) == 0
+    saved = metrics.load_json(tmp_path / "late" / "logreg__cv5.json")
+    forward = classical.run_forward(classical.make_logreg, X, index, name="logreg", n_boot=0)
+    assert saved["windows"] == forward["eval_windows"] == [8, 9]  # the default is the stretch the forward check scores
+    assert "eval" not in saved and saved["protocol"] == "windows"  # so that no figure or table takes it for a model run
+
+    rows = index.iloc[held_out["positions"]]
+    inside = rows["window"].isin([8, 9]).to_numpy()
+    is_hazard = targets(index, "tier")[held_out["positions"]][inside] == labels.HAZARD
+    score = held_out["tier_proba"][inside, -1]
+    assert saved["scored"]["n"] == int(inside.sum()) == forward["eval"]["n"]
+    assert saved["scored"]["n_hazard"] == int(is_hazard.sum())
+    for entry in saved["scored"]["budgets"]:  # ranked among the patches of these windows only
+        assert entry["recall"] == pytest.approx(metrics.recall_at_alert_rate(is_hazard, score, entry["alert_rate"]))
+    assert saved["scored"]["auprc"] == pytest.approx(metrics.hazard_curve(is_hazard, score)["auprc"])
+    assert "windows 8 to 9" in capsys.readouterr().out
+
+    assert cli.main(common + ["--windows", "2", "5"]) == 0
+    assert metrics.load_json(tmp_path / "late" / "logreg__cv5.json")["scored"]["n"] == int(rows["window"].between(2, 5).sum())
+    for bad in (["--windows", "40", "41"], ["--predictions", str(tmp_path / "nowhere")]):
+        with pytest.raises(SystemExit):
+            cli.main(common + bad)
+
+
 def load_cli():
     path = Path(__file__).resolve().parents[1] / "scripts" / "train_classical.py"
     spec = importlib.util.spec_from_file_location("train_classical", path)

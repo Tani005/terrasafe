@@ -1,0 +1,45 @@
+{
+  "name": "logreg",
+  "protocol": "windows",
+  "predictions": "cv5",
+  "windows": [
+    32,
+    39
+  ],
+  "hazard_threshold": 0.2,
+  "target_recall": 0.95,
+  "settings": {
+    "name": "logreg",
+    "protocol": "cv5",
+    "level": "terrain",
+    "hazard_threshold": 0.2,
+    "target_recall": 0.95,
+    "params": {},
+    "n_features": 42,
+    "fit_selection": {
+      "cap_per_image": null,
+      "max_fit_rows": null,
+      "feature_groups": null
+    }
+  },
+  "scored": {
+    "n": 109724,
+    "n_hazard": 717,
+    "auprc": 0.10466321569271214,
+    "budgets": [
+      {
+        "alert_rate": 0.05,
+        "recall": 0.5648535564853556
+      },
+      {
+        "alert_rate": 0.1,
+        "recall": 0.7182705718270572
+      },
+      {
+        "alert_rate": 0.2,
+        "recall": 0.8619246861924686
+      }
+    ],
+    "flagged_share_for_target": 0.32098720425795635
+  }
+}
