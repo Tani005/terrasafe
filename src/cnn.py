@@ -18,6 +18,7 @@ PyTorch is needed only here. Nothing else in the project imports it.
 from __future__ import annotations
 
 import math
+import sys
 import time
 import warnings
 
@@ -39,14 +40,16 @@ def pick_device(device: str | None = None) -> torch.device:
 
 
 def keep_cpu_safe(device: torch.device) -> None:
-    """Hold PyTorch to one CPU thread when a second OpenMP runtime is loaded in this process.
+    """On macOS, hold PyTorch to one CPU thread when a second OpenMP runtime is loaded in this process.
 
     Anaconda's scikit-learn and the PyTorch wheel each bring their own OpenMP
-    library on macOS. Once both are loaded, a multi-threaded convolution on the
-    CPU crashes the interpreter (a segmentation fault, with no Python error).
-    One thread is slower and safe. Training on a GPU is not affected.
+    library on macOS. Once both are loaded, any PyTorch operation that runs on
+    several CPU threads (a convolution, a large tensor copy or fill) crashes
+    the interpreter: a segmentation fault, with no Python error. One thread is
+    slower and safe. Training on a GPU is not affected. Other platforms are
+    left alone: we have seen the crash on macOS only.
     """
-    if device.type != "cpu" or torch.get_num_threads() == 1:
+    if sys.platform != "darwin" or device.type != "cpu" or torch.get_num_threads() == 1:
         return
     runtimes = {pool.get("filepath") for pool in threadpool_info() if pool.get("user_api") == "openmp"}
     if len(runtimes) > 1:
@@ -116,8 +119,9 @@ class CnnModel:
 
     ``hazard_oversample`` is how many times more often a patch of the last
     class (big rock, or hazard at tier level) is drawn than any other patch.
-    ``epochs`` counts passes over the patches as given, so oversampling makes an
-    epoch longer by the extra hazard draws.
+    An epoch is ``len(X)`` draws with replacement, rounded up to whole batches:
+    oversampling changes the mix of an epoch, not its length, so the extra
+    hazard draws take the place of other patches.
     """
 
     def __init__(self, epochs: int = 6, batch_size: int = 256, lr: float = 2e-3, weight_decay: float = 1e-4,
@@ -208,12 +212,14 @@ class CnnModel:
     def __getstate__(self):
         state = dict(self.__dict__)
         if "net_" in state:
+            keep_cpu_safe(torch.device("cpu"))  # whoever copies or unpickles these tensors does it on the CPU
             state["net_"] = {key: value.cpu() for key, value in state["net_"].state_dict().items()}
         return state
 
     def __setstate__(self, state):
         self.__dict__.update(state)
         if "net_" in state:
+            keep_cpu_safe(torch.device("cpu"))
             net = PatchNet(len(self.classes_), self.widths)
             net.load_state_dict(state["net_"])
             self.net_ = net.eval()

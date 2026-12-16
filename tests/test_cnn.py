@@ -93,6 +93,7 @@ def test_cpu_runs_fall_back_to_one_thread_when_two_openmp_runtimes_are_loaded(mo
     two = [{"user_api": "openmp", "filepath": "/a/libomp.dylib"}, {"user_api": "openmp", "filepath": "/b/libomp.dylib"},
            {"user_api": "blas", "filepath": "/c/libopenblas.dylib"}]
     calls = []
+    monkeypatch.setattr(cnn.sys, "platform", "darwin")
     monkeypatch.setattr(cnn.torch, "get_num_threads", lambda: 4)
     monkeypatch.setattr(cnn.torch, "set_num_threads", calls.append)
     monkeypatch.setattr(cnn, "threadpool_info", lambda: two[:1] + two[2:])
@@ -104,3 +105,28 @@ def test_cpu_runs_fall_back_to_one_thread_when_two_openmp_runtimes_are_loaded(mo
     with pytest.warns(RuntimeWarning, match="two OpenMP runtimes"):
         cnn.keep_cpu_safe(torch.device("cpu"))
     assert calls == [1]
+    monkeypatch.setattr(cnn.sys, "platform", "linux")
+    cnn.keep_cpu_safe(torch.device("cpu"))
+    assert calls == [1]  # seen on macOS only; other platforms keep their threads
+
+
+def test_a_full_size_model_survives_pickling_and_copying_after_scikit_learn_was_used():
+    """The copy of a full-size weight tensor runs on several threads, which is where the OpenMP clash crashed."""
+    import copy
+
+    from sklearn.linear_model import LogisticRegression
+
+    rng = np.random.default_rng(0)
+    LogisticRegression().fit(rng.normal(size=(60, 3)), rng.integers(0, 2, 60))  # loads scikit-learn's OpenMP
+    model = cnn.CnnModel(device="cpu")
+    model.classes_, model.mean_, model.std_ = np.arange(4), 0.5, 0.25
+    torch.manual_seed(0)
+    model.net_ = cnn.PatchNet(4).eval()
+    patches = rng.integers(0, 256, size=(3, 32, 32), dtype=np.uint8)
+    expected = model.predict_proba(patches)
+    torch.set_num_threads(4)  # as after a GPU fit, where nothing has lowered the thread count yet
+    try:
+        for clone in (pickle.loads(pickle.dumps(model)), copy.deepcopy(model)):
+            np.testing.assert_allclose(clone.predict_proba(patches), expected, rtol=1e-5, atol=1e-7)
+    finally:
+        torch.set_num_threads(1)
