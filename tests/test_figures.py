@@ -753,7 +753,7 @@ def test_window_recall_writes_one_note_for_models_that_share_their_weakest_windo
         result["windows"][3]["recall"] = low
     fig = figures.plot_window_recall(shared, min_hazard=2)
     notes = [t.get_text() for t in fig.axes[0].texts if t.get_text().startswith("window")]
-    assert notes == [f"window {shared[0]['windows'][3]['window']}: 0.31 / 0.33"]
+    assert notes == [f"window {shared[0]['windows'][3]['window']}: 0.31 (logistic regression), 0.33 (random forest)"]
     drawn(fig)
     figures.plt.close(fig)
 

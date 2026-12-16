@@ -716,8 +716,8 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
     of its fold, which was tuned to the target recall on the other folds. Recall
     is drawn only for windows with at least ``min_hazard`` hazard patches, where
     it means something; the flagged share is drawn for every window. The lowest
-    recall of each model is labeled, in one note per window when models share
-    their weakest window.
+    recall of each model is labeled, in one note per window that names the
+    models when several share their weakest window.
     """
     if not cv_results:
         raise ValueError("cv_results is empty")
@@ -739,13 +739,17 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
         shares += [_num(w["flagged_share"]) for w in result["windows"]]
         if rich:
             worst = min(rich, key=lambda w: _num(w["recall"]))
-            weakest.setdefault(worst["window"], []).append((worst["window"] + offset, _num(worst["recall"])))
-    # One note per weakest window, at its lowest marker, with the models' values in legend order:
-    # separate notes for models that share a window would print over each other when the values are close.
+            weakest.setdefault(worst["window"], []).append(
+                (worst["window"] + offset, _num(worst["recall"]), style.label))
+    # One note per weakest window, at its lowest marker. Separate notes for models that share a window would
+    # print over each other when the values are close, so one note names them, in legend order.
     for window, points in weakest.items():
-        x, y = min(points, key=lambda point: point[1])
-        recall_axis.annotate(f"window {window}: " + " / ".join(f"{value:.2f}" for _, value in points),
-                             xy=(max(px for px, _ in points), y), xytext=(6, -1), textcoords="offset points",
+        y = min(value for _, value, _ in points)
+        values = (f"{points[0][1]:.2f}" if len(points) == 1 else
+                  ", ".join(f"{value:.2f} ({label if label.isupper() else label[:1].lower() + label[1:]})"
+                            for _, value, label in points))
+        recall_axis.annotate(f"window {window}: {values}",
+                             xy=(max(px for px, _, _ in points), y), xytext=(6, -1), textcoords="offset points",
                              ha="left", va="center", fontsize=7, color=INK_SECONDARY)
     recall_axis.axhline(target, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
     _label_above(recall_axis, f"dashed: the target recall, {target:g}", n_windows - 0.5)
