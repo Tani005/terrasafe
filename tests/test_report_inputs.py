@@ -119,7 +119,7 @@ NEEDED = ("results/audit/label_rule.json", "results/classical/logreg__cv5.json",
 LATEX_COMMANDS = {"IfFileExists", "LaTeX", "TeX"}
 
 
-def test_result(name, n_fit, curiosity, mer, repeated=False):
+def expert_result(name, n_fit, curiosity, mer, repeated=False):
     """A result file as scripts/evaluate_test.py writes it, with made-up numbers."""
     def source(n, accuracy, safe, caution, n_hazard, images, caught, flagged):
         return {"n": n, "accuracy_default": accuracy, "recall_default": {"safe": safe, "caution": caution, "hazard": 0.5},
@@ -133,9 +133,9 @@ def test_expert_test_results_become_one_table_with_hazard_as_counts(gen, tmp_pat
     monkeypatch.setattr(gen, "FACTS", {})
     folder, out = tmp_path / "test", tmp_path / "out"
     folder.mkdir(), out.mkdir()
-    (folder / "cnn__test.json").write_text(json.dumps(test_result(
+    (folder / "cnn__test.json").write_text(json.dumps(expert_result(
         "cnn", 299180, (0.81, 0.85, 0.76, 7, 1, 6, 0.30), (0.52, 0.4, 0.6, 37, 3, 20, 0.44))))
-    (folder / "logreg__test.json").write_text(json.dumps(test_result(
+    (folder / "logreg__test.json").write_text(json.dumps(expert_result(
         "logreg", 591209, (0.7, 0.72, 0.68, 7, 1, 7, 0.41), (0.5, 0.45, 0.55, 37, 3, 30, 0.6))))
     (folder / "notes__test.json").write_text(json.dumps({"name": "something else", "protocol": "test"}))
     macros = gen.Macros()
@@ -150,7 +150,7 @@ def test_expert_test_results_become_one_table_with_hazard_as_counts(gen, tmp_pat
     assert gen.FACTS["test repeated"] == 0 and gen.FACTS["cnn test mer caught"] == 20
 
     # a result that replaced an earlier one says so, and the report's "evaluated once" then fails its check
-    (folder / "cnn__test.json").write_text(json.dumps(test_result(
+    (folder / "cnn__test.json").write_text(json.dumps(expert_result(
         "cnn", 299180, (0.81, 0.85, 0.76, 7, 1, 6, 0.30), (0.52, 0.4, 0.6, 37, 3, 20, 0.44), repeated=True)))
     again = gen.Macros()
     gen.test_inputs(folder, again, out)
