@@ -841,7 +841,9 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
             mine = rows[rows["model"] == model]
             # Variants of one model can share its size and nearly its recall. They are open and lie underneath,
             # so the model's filled marker stays visible inside the variant's outline.
-            look = (dict(markersize=6.0, markeredgecolor=SURFACE, markeredgewidth=0.8, zorder=4) if style.filled else
+            # A triangle covers less area than a disc or a square of the same nominal size.
+            look = (dict(markersize=7.5 if style.marker == "^" else 6.0, markeredgecolor=SURFACE, markeredgewidth=0.8,
+                         zorder=4) if style.filled else
                     dict(markersize=9.0, markerfacecolor="none", markeredgecolor=style.color, markeredgewidth=1.2,
                          zorder=3))
             ax.plot(mine[column], mine["recall_at_10"], linestyle="none", marker=style.marker, color=style.color,
