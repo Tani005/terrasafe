@@ -71,7 +71,7 @@ variants:
 	$(PY) scripts/train_classical.py $(VARIANTS) --models logreg --cap-per-image 20 --tag cap20
 	$(PY) scripts/train_classical.py $(VARIANTS) --models rf $(COMPACT) --tag compact
 	@for pair in "rf rf-compact" "logreg rf-compact" "logreg logreg-fast" "logreg logreg-no-gradient" \
-	            "logreg logreg-tier" "logreg logreg-cap20"; do \
+	            "logreg logreg-no-lbp" "logreg logreg-tier" "logreg logreg-cap20"; do \
 	  $(PY) scripts/compare_models.py $$pair --out results/ablations || exit 1; \
 	done
 
@@ -82,13 +82,16 @@ benchmark:
 	$(PY) scripts/benchmark_classical.py --data $(DATA)
 
 # The CNN needs PyTorch (pip install torch) and about 10 GB of disk for the pixel file it trains from.
-# On a laptop GPU one training takes about ten minutes; `make cnn` runs seven, `make cnn-sensitivity` fifteen.
+# On a laptop GPU one training takes about ten minutes; `make cnn` runs eight, `make cnn-sensitivity` fifteen.
+# Needs `make cv` first: the comparisons read the classical models' stored predictions.
 cnn:
 	$(PY) scripts/train_cnn.py --data $(DATA) --protocol split
 	$(PY) scripts/train_cnn.py --data $(DATA) --protocol cv
 	$(PY) scripts/train_cnn.py --data $(DATA) --protocol forward
+	$(PY) scripts/train_cnn.py --data $(DATA) --protocol split --seed 1 --tag seed1 --out results/ablations
 	$(PY) scripts/compare_models.py rf cnn --out results/cnn
 	$(PY) scripts/compare_models.py logreg cnn --out results/cnn
+	$(PY) scripts/score_windows.py logreg rf cnn
 	$(PY) scripts/benchmark_cnn.py --data $(DATA)
 
 cnn-sensitivity:
