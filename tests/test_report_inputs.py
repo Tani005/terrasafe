@@ -119,6 +119,46 @@ NEEDED = ("results/audit/label_rule.json", "results/classical/logreg__cv5.json",
 LATEX_COMMANDS = {"IfFileExists", "LaTeX", "TeX"}
 
 
+def test_result(name, n_fit, curiosity, mer, repeated=False):
+    """A result file as scripts/evaluate_test.py writes it, with made-up numbers."""
+    def source(n, accuracy, safe, caution, n_hazard, images, caught, flagged):
+        return {"n": n, "accuracy_default": accuracy, "recall_default": {"safe": safe, "caution": caution, "hazard": 0.5},
+                "hazard": {"n": n_hazard, "n_images": images, "caught_at_threshold": caught, "caught_default": caught - 1},
+                "flagged_share_at_threshold": flagged, "eval": {"argmax": {"macro_f1": 0.5}}}
+    return {"name": name, "protocol": "test", "evaluated_on": "2026-12-16", "n_fit": n_fit, "repeated": repeated,
+            "sources": {"curiosity": source(7162, *curiosity), "mer": source(3458, *mer)}}
+
+
+def test_expert_test_results_become_one_table_with_hazard_as_counts(gen, tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "FACTS", {})
+    folder, out = tmp_path / "test", tmp_path / "out"
+    folder.mkdir(), out.mkdir()
+    (folder / "cnn__test.json").write_text(json.dumps(test_result(
+        "cnn", 299180, (0.81, 0.85, 0.76, 7, 1, 6, 0.30), (0.52, 0.4, 0.6, 37, 3, 20, 0.44))))
+    (folder / "logreg__test.json").write_text(json.dumps(test_result(
+        "logreg", 591209, (0.7, 0.72, 0.68, 7, 1, 7, 0.41), (0.5, 0.45, 0.55, 37, 3, 30, 0.6))))
+    (folder / "notes__test.json").write_text(json.dumps({"name": "something else", "protocol": "test"}))
+    macros = gen.Macros()
+    gen.test_inputs(folder, macros, out)
+    table = (out / "table_test.tex").read_text()
+    rows = [line for line in table.splitlines() if line.startswith(("Logistic", "CNN"))]
+    assert [row.split(" & ")[0] for row in rows] == ["Logistic regression", "CNN"]  # the order of the report, not of the files
+    assert rows[1].split(" & ")[1:] == ["81", "85", "76", "6 of 7", "30", "52", "40", "60", "20 of 37", "44 \\\\"]
+    assert macros.text("TestCuriosityHazardPatches") == "7" and macros.text("TestMerHazardImages") == "3"
+    assert macros.text("CnnTestFitPatches") == "299,180" and macros.text("LogregTestMerHazardCaught") == "30"
+    assert macros.text("TestEvaluatedOn") == "2026-12-16" and not macros.has("TestRepeated")
+    assert gen.FACTS["test repeated"] == 0 and gen.FACTS["cnn test mer caught"] == 20
+
+    # a result that replaced an earlier one says so, and the report's "evaluated once" then fails its check
+    (folder / "cnn__test.json").write_text(json.dumps(test_result(
+        "cnn", 299180, (0.81, 0.85, 0.76, 7, 1, 6, 0.30), (0.52, 0.4, 0.6, 37, 3, 20, 0.44), repeated=True)))
+    again = gen.Macros()
+    gen.test_inputs(folder, again, out)
+    assert again.has("TestRepeated") and gen.FACTS["test repeated"] == 1
+    once = [check for sentence, check in gen.CLAIMS if "evaluated once" in sentence]
+    assert len(once) == 1 and not once[0](gen.FACTS)
+
+
 @pytest.fixture(scope="module")
 def generated(gen, tmp_path_factory):
     if not all((REPO / path).exists() for path in NEEDED):

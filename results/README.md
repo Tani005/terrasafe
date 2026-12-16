@@ -25,7 +25,7 @@ Hazard patches the expert test sets offer under each label merge, with the numbe
 
 *Hazard patches per time window; shaded windows are the validation split.*
 
-## Classical models
+## Models
 
 All model numbers below come from the 591,209 training and validation patches, scored by blocked cross-validation: 5 folds of 8 time windows, each patch predicted by a model that never saw its window. Fold 0 is the validation split. No model has been run on the expert test set. Brackets are 95% intervals from resampling whole windows.
 
@@ -35,6 +35,7 @@ How well the hazard score ranks patches (recall in percent).
 |---|---|---|---|---|
 | Logistic regression | 0.194 [0.132, 0.269] | 56 [49, 64] | 71 [64, 78] | 84 [79, 89] |
 | Random forest | 0.203 [0.152, 0.291] | 58 [52, 65] | 74 [68, 79] | 86 [82, 90] |
+| CNN | 0.356 [0.282, 0.441] | 70 [63, 77] | 81 [75, 87] | 91 [86, 94] |
 
 At the threshold that reaches 95% recall on the other folds. The last two columns cover the 29 windows with at least 40 hazard patches.
 
@@ -42,11 +43,13 @@ At the threshold that reaches 95% recall on the other folds. The last two column
 |---|---|---|---|---|---|
 | Logistic regression | 94.9 [93.2, 95.1] | 2.5 [1.7, 3.6] | 42 [32, 48] | 64 / 98 | 5 of 29 |
 | Random forest | 94.7 [93.6, 95.1] | 2.5 [1.7, 3.6] | 41 [33, 48] | 74 / 97 | 4 of 29 |
+| CNN | 94.5 [92.1, 95.2] | 3.4 [2.2, 5.1] | 31 [22, 41] | 74 / 96 | 4 of 29 |
 
+- CNN minus random forest, paired over the same resampled windows: recall at 10% flagged +7.8 [+5.7, +10.0] points, AUPRC +0.152 [+0.117, +0.181], patches flagged for the target with thresholds tuned on the scored patches -10.3 [-15.2, -3.9] points. CNN minus logistic regression: +10.6 [+8.2, +13.8] points, +0.161 [+0.132, +0.194], -10.4 [-15.8, -3.4] points.
 - Random forest minus logistic regression, paired over the same resampled windows: recall at 10% flagged +2.9 [+0.9, +5.1] points, AUPRC +0.009 [-0.012, +0.040], patches flagged for the target with thresholds tuned on the scored patches -0.1 [-2.6, +2.7] points.
-- Forward in time (fit on windows 0–23, threshold from 24–31, scored on 32–39): hazard recall 91% (logistic regression) and 84% (random forest) against a target of 95%, flagging 27% and 29% of the patches.
-- Without the 25,707 patches taken at a rover stop their model also trained on: recall 94.8% instead of 94.9% (logistic regression), 94.6% instead of 94.7% (random forest).
-- Size: logistic regression 256 parameters (1.0 kB); random forest 300 trees, 13.8 million nodes, about 221 MB at 16 bytes per node.
+- Forward in time (fit on windows 0–23, threshold from 24–31, scored on 32–39): hazard recall 91% (logistic regression) and 84% (random forest) against a target of 95%, flagging 27% and 29% of the patches; CNN 83%, flagging 26%.
+- Without the 25,707 patches taken at a rover stop their model also trained on: recall 94.8% instead of 94.9% (logistic regression), 94.6% instead of 94.7% (random forest), 94.3% instead of 94.5% (CNN).
+- Size: logistic regression 256 parameters (1.0 kB); random forest 300 trees, 13.8 million nodes, about 221 MB at 16 bytes per node; CNN 241,124 parameters (967 kB).
 - A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.26 million nodes (4.1 MB). Compact minus full forest: recall at 10% flagged -1.4 [-3.3, +0.1] points, AUPRC -0.016 [-0.030, -0.005], patches flagged for the target with tuned thresholds -0.8 [-2.9, +1.6] points.
 - Logistic regression variants (AUPRC, recall at 10% flagged): predicting the three risk levels directly 0.179, 71%; fitting on every hazard patch and at most 20 others per image 0.198, 70%; as reported above 0.194, 71%.
 
@@ -56,13 +59,13 @@ At the threshold that reaches 95% recall on the other folds. The last two column
 
 Per fold. AUPRC rises with the hazard share, so it is not comparable across folds.
 
-| Fold | Hazard: Patches | Hazard: Share | Logistic regression: AUPRC | Logistic regression: Recall (%) | Logistic regression: Flagged (%) | Random forest: AUPRC | Random forest: Recall (%) | Random forest: Flagged (%) |
+| Fold | Hazard: Patches | Hazard: Share | Logistic regression: AUPRC | Logistic regression: Recall (%) | Random forest: AUPRC | Random forest: Recall (%) | CNN: AUPRC | CNN: Recall (%) |
 |---|---|---|---|---|---|---|---|---|
-| 0 | 693 | 0.56% | 0.111 | 95.5 | 37 | 0.138 | 96.1 | 41 |
-| 1 | 1,512 | 1.27% | 0.149 | 92.1 | 48 | 0.181 | 91.7 | 43 |
-| 2 | 1,072 | 0.90% | 0.179 | 97.8 | 50 | 0.189 | 97.3 | 51 |
-| 3 | 1,450 | 1.31% | 0.228 | 92.9 | 35 | 0.287 | 94.1 | 38 |
-| 4 | 1,744 | 1.47% | 0.333 | 97.0 | 38 | 0.348 | 95.6 | 35 |
+| 0 | 693 | 0.56% | 0.111 | 95.5 | 0.138 | 96.1 | 0.277 | 97.3 |
+| 1 | 1,512 | 1.27% | 0.149 | 92.1 | 0.181 | 91.7 | 0.284 | 87.2 |
+| 2 | 1,072 | 0.90% | 0.179 | 97.8 | 0.189 | 97.3 | 0.302 | 98.0 |
+| 3 | 1,450 | 1.31% | 0.228 | 92.9 | 0.287 | 94.1 | 0.424 | 95.2 |
+| 4 | 1,744 | 1.47% | 0.333 | 97.0 | 0.348 | 95.6 | 0.512 | 97.0 |
 
 ![Precision-recall curves of the hazard score, pooled over the held-out folds.](../report/figures/hazard_pr_cv5.png)
 
@@ -100,7 +103,7 @@ Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: 
 
 ## Size and speed
 
-One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). Size counts 4 bytes per parameter for logistic regression and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. These numbers rank the models by cost; they do not predict flight hardware.
+One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). The CNN reads pixels and is timed in PyTorch on the same single thread. Size counts 4 bytes per stored number for logistic regression and the CNN, and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. These numbers rank the models by cost; they do not predict flight hardware.
 
 | Model | Inputs | Size | Milliseconds per frame: Features | Milliseconds per frame: Model | Milliseconds per frame: Total | Recall (%) |
 |---|---|---|---|---|---|---|
@@ -109,6 +112,7 @@ One thread of a laptop (Apple M4), scikit-image features and scikit-learn models
 | … fast features only | 28 | 688 bytes | 11.7 | 0.10 | 11.8 | 67 |
 | Random forest | 42 | 221 MB | 83.6 | 13.0 | 96.5 | 74 |
 | Compact forest | 42 | 4.1 MB | 83.6 | 2.0 | 85.5 | 72 |
+| CNN | pixels | 967 kB | – | 89.5 | 89.5 | 81 |
 
 ![Hazard recall at 10% of patches flagged against latency and size.](../report/figures/recall_vs_compute.png)
 
