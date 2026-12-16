@@ -101,7 +101,7 @@ def main(argv=None) -> int:
                          "size_bytes": measured["size_bytes"]}], columns=CSV_COLUMNS)
     path = Path(args.csv)
     if path.exists():
-        kept = pd.read_csv(path)
+        kept = pd.read_csv(path, float_precision="round_trip")  # the other models' numbers stay digit for digit
         row = pd.concat([kept[kept["model"] != "cnn"], row], ignore_index=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     row.to_csv(path, index=False)
