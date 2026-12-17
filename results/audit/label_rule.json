@@ -1,0 +1,102 @@
+{
+  "patches": 591209,
+  "reference_hazard_rule": 0.2,
+  "hazard_patches": 6471,
+  "hazard_patches_by_plain_majority_vote": 4994,
+  "hazard_patches_added_by_the_rule": 1477,
+  "patches_with_big_rock_below_the_rule": 2989,
+  "plurality_ties": 1,
+  "non_hazard_patches_where_tier_majority_differs": 10,
+  "patches_without_big_rock": 581749,
+  "big_rock_fraction_histogram": {
+    "0.00-0.05": 1652,
+    "0.05-0.10": 582,
+    "0.10-0.20": 755,
+    "0.20-0.30": 579,
+    "0.30-0.50": 925,
+    ">=0.50": 4967
+  },
+  "tier_counts_by_threshold": {
+    "0.10": {
+      "train": {
+        "safe": 162386,
+        "caution": 299294,
+        "hazard": 6417
+      },
+      "val": {
+        "safe": 55859,
+        "caution": 66444,
+        "hazard": 809
+      },
+      "test": {
+        "safe": 3769,
+        "caution": 3384,
+        "hazard": 9
+      },
+      "test_mer": {
+        "safe": 1473,
+        "caution": 1948,
+        "hazard": 37
+      }
+    },
+    "0.20": {
+      "train": {
+        "safe": 162496,
+        "caution": 299823,
+        "hazard": 5778
+      },
+      "val": {
+        "safe": 55872,
+        "caution": 66547,
+        "hazard": 693
+      },
+      "test": {
+        "safe": 3770,
+        "caution": 3385,
+        "hazard": 7
+      },
+      "test_mer": {
+        "safe": 1473,
+        "caution": 1948,
+        "hazard": 37
+      }
+    },
+    "0.30": {
+      "train": {
+        "safe": 162577,
+        "caution": 300225,
+        "hazard": 5295
+      },
+      "val": {
+        "safe": 55888,
+        "caution": 66627,
+        "hazard": 597
+      },
+      "test": {
+        "safe": 3770,
+        "caution": 3385,
+        "hazard": 7
+      },
+      "test_mer": {
+        "safe": 1473,
+        "caution": 1948,
+        "hazard": 37
+      }
+    }
+  },
+  "train_pixel_shares": {
+    "soil": 0.20690267310436977,
+    "bedrock": 0.27670180940058126,
+    "sand": 0.06686209284689322,
+    "big_rock": 0.005118970377036775,
+    "unlabeled": 0.4444144542711189,
+    "of_labeled": {
+      "soil": 0.37240470832071604,
+      "bedrock": 0.49803637176624527,
+      "sand": 0.12034527060846378,
+      "big_rock": 0.009213649304574906
+    },
+    "images": 16064,
+    "fully_unlabeled_images": 163
+  }
+}

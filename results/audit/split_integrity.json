@@ -1,0 +1,7 @@
+{
+  "images_in_both_train_and_val": 0,
+  "test_images_also_in_train_or_val": 0,
+  "stereo_pairs": 37,
+  "stereo_pairs_split_between_train_and_val": 0,
+  "stereo_pairs_split_between_windows": 0
+}
