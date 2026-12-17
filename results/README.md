@@ -27,7 +27,7 @@ Hazard patches the expert test sets offer under each label merge, with the numbe
 
 ## Models
 
-All model numbers below come from the 591,209 training and validation patches, scored by blocked cross-validation: 5 folds of 8 time windows, each patch predicted by a model that never saw its window. Fold 0 is the validation split. The expert test sets were used once, at the end (last section). Brackets are 95% intervals from resampling whole windows.
+All model numbers below come from the 591,209 training and validation patches, scored by blocked cross-validation: 5 folds of 8 time windows, each patch predicted by a model that never saw its window. Fold 0 is the validation split. The expert test sets were used once (last section). Brackets are 95% intervals from resampling whole windows.
 
 How well the hazard score ranks patches (recall in percent).
 
