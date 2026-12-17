@@ -143,7 +143,7 @@ Hazard is the positive class, and the hazard score is the predicted probability 
 - **Transferred thresholds.** A threshold chosen and scored on the same patches reaches its target by definition. The recall we report comes from a threshold chosen on other time windows.
 - **Cross-validation over mission time.** The validation split holds 693 hazard patches at half the hazard rate of the rest of the data (see Data audit), so its precision does not carry over. `--protocol cv` groups the 40 windows into 5 folds, with fold 0 equal to the validation split, fits on four and scores the fifth. All 6,471 hazard patches are then scored by a model that never saw their window. Intervals come from resampling whole windows, with thresholds chosen again in every replicate.
 
-No model has been run on the expert test set.
+None of this touches the expert test sets. Their one evaluation came at the end and is in the final section below.
 
 ### Results
 
@@ -249,6 +249,20 @@ Cross-validated over 591,209 patches; 95% intervals in brackets. Latency is one 
 - **One training run per fold.** The intervals resample windows with the fitted networks held fixed, so they leave out the variation between training runs. A second training on the validation split with another seed gives AUPRC 0.272 instead of 0.277 and 88% instead of 87% recall at 10% flagged (`results/ablations/cnn-seed1__split.json`). That is little next to the CNN's lead there (the forest: 0.138 and 77%), but it is one repetition.
 - **On a laptop core, extracting the handcrafted features takes as long as running the CNN.** One forward pass per frame takes 89.5 ms on one core, against 83.6 ms for extracting the 42 handcrafted features. This compares implementations as much as models: PyTorch's convolutions are heavily optimized and the feature code is not. Without its gradient features logistic regression keeps its recall at 40.1 ms, less than half the CNN's time, and on the three cheapest feature groups it is about 7.6 times faster than the CNN at 67% recall instead of 71%. What a flight computer would pay is the operation count, 3.1 billion multiply-accumulates per frame for the CNN (about 15 s at 200 MHz and one operation per clock cycle). We did not count the operations of the handcrafted features, so equal laptop latency is not equal cost on a flight processor.
 
+### The expert test sets, once
+
+One evaluation, on Dec 16, 2026, after every other result was in git. Each model was refitted on all 591,209 training and validation patches (the CNN on 299,180 of them, under its per-image cap) and scored at the threshold its cross-validation had fixed for 95% recall. Accuracy and the recall of safe and caution patches are at the default decision; hazard is the number of hazard patches caught at the threshold, and flagged the share of all patches flagged at it.
+
+| Model | Curiosity: accuracy | safe | caution | hazard caught | flagged | MER: accuracy | safe | caution | hazard caught | flagged |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Logistic regression | 86% | 86% | 87% | 7 of 7 | 17% | 70% | 61% | 78% | 2 of 37 | 12% |
+| Random forest | 94% | 91% | 96% | 7 of 7 | 20% | 73% | 55% | 87% | 34 of 37 | 40% |
+| CNN | 97% | 96% | 97% | 7 of 7 | 14% | 84% | 83% | 86% | 31 of 37 | 32% |
+
+- **Curiosity (7,162 patches).** The models keep the order cross-validation gave them, and each is more accurate than on the crowd-labeled held-out patches (78%, 89% and 91% there). Every model catches all 7 hazard patches at its threshold; by the default decision the forest catches 3 and the other two all 7. These are counts, not estimates of recall: the 7 patches are one image, at a rover stop that also supplied training images.
+- **MER (3,458 patches from Spirit and Opportunity).** Every model is less accurate, the CNN losing least, and by the default decision no model labels any of the 37 hazard patches (from 3 images) hazard. Logistic regression's threshold does not carry over: it flags 12% of the patches and catches 2 of the 37. The forest's and the CNN's flag about what they flag in cross-validation and catch 34 and 31; three images cannot show whether that holds.
+- **It cannot be repeated.** `scripts/evaluate_test.py` refuses to run while `results/test/` holds a result, and the scores of every test patch are stored next to the results (`results/test/*__test.npz`), so a later question can be answered without scoring the test sets again. Do not pass `--overwrite`.
+
 Read [`results/README.md`](results/README.md) for every table and figure, and [`report/main.pdf`](report/main.pdf) for the report.
 
 ### Running or changing the CNN
@@ -305,7 +319,7 @@ notebooks/quickstart.ipynb              guided tour
 
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
-- [x] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class: indexed as split `test_mer`, pooled by `expert_test_rows` (final evaluation still to run, once)
+- [x] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class: indexed as split `test_mer`, pooled by `expert_test_rows` (evaluated once, on Dec 16, 2026; Curiosity and MER are reported separately)
 - [x] Save finalized patch dataset and metadata, with reusable loading: `artifacts/patch_dataset/`, `patch_index.load_index`
 - [x] Implement sol-based train/validation split — done, no image shared between the splits (rover-stop overlap at window boundaries: see Data audit)
 - [x] Week 2: handcrafted features, logistic regression and random forest with class weighting, evaluation code and protocols
@@ -313,5 +327,5 @@ notebooks/quickstart.ipynb              guided tour
 - [x] Week 3: CNN, through the same protocols (`classical.run_cv`, `sensitivity.run_sensitivity`): `src/cnn.py`, `results/cnn/`, `results/sensitivity/cnn__sensitivity.json`
 - [x] Week 4 (classical models): size and single-thread latency; report structure, methods, limitations; figure templates
 - [x] CNN efficiency (parameters, multiply-accumulates, latency measured the same way): `results/compute/cnn.json`
-- [ ] Evaluate once on the expert test set, at the end: Curiosity and MER hazard results separately, as counts
-- [ ] Report: CNN sections, final numbers, conclusion
+- [x] Evaluate once on the expert test set, at the end: Curiosity and MER hazard results separately, as counts: done on Dec 16, 2026, `results/test/`
+- [x] Report: CNN sections, final numbers, conclusion: `report/main.pdf`
