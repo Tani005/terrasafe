@@ -117,9 +117,56 @@ Two things the table makes cheap:
 - **Labelling rule.** Big rock is already the most common class in 4,994 of the 6,471 hazard patches; the 20% rule adds the other 1,477. 2,989 patches hold some big rock but stay below the rule. 1 patch of 591,209 has an exact tie between classes, and for 10 a majority over tiers instead of terrain classes would differ.
 - **A defect in the archive.** `NLB_617390820EDR_F0762792NCAM00385M1.JPG` is a byte-identical copy of `NLB_570254431EDR_F0673136NCAM00286M1.JPG` (same size and CRC in the archive's table of contents), so its 64 training patches, all safe, pair a mask with the wrong picture. Left in place.
 
+## Status: Week 2: classical models
+
+```bash
+python scripts/train_classical.py                      # fit on train, score on validation
+python scripts/train_classical.py --protocol cv        # 5-fold cross-validation over the 40 time windows
+python scripts/train_classical.py --protocol forward   # fit on the earliest windows, score the latest
+```
+
+The first run computes the 42 handcrafted features of all 601,829 patches (about 3 minutes on 8 cores) and caches them in `artifacts/cache/`. Each run writes one JSON file per model to `results/classical/`.
+
+| File | What it holds |
+|---|---|
+| `src/features.py` | The feature set of the proposal: 16-bin intensity histogram, four intensity moments, Sobel and Canny statistics, uniform LBP histogram, GLCM properties at two distances. 42 numbers per patch. |
+| `src/metrics.py` | Confusion matrices, the hazard precision-recall curve, operating points, bootstrap intervals, paired comparison of two models. |
+| `src/classical.py` | Logistic regression and random forest with class weighting, the three evaluation protocols, model size. |
+| `scripts/train_classical.py` | Command line for the above. `--level tier`, `--feature-groups`, `--cap-per-image` and `--set KEY=VALUE` run variants. |
+| `scripts/compare_models.py` | Paired comparison of two models from their stored held-out predictions. |
+
+### How models are scored
+
+Hazard is the positive class, and the hazard score is the predicted probability of big rock. Three decisions shape every number below.
+
+- **Two operating points.** The safety setting is the threshold that catches 95% of the hazard patches. Its recall is fixed by construction, so what it tells us is its cost: the share of all patches flagged. To compare models we use hazard recall at a fixed alert budget, with 5%, 10% or 20% of all patches flagged.
+- **Transferred thresholds.** A threshold chosen and scored on the same patches reaches its target by definition. The recall we report comes from a threshold chosen on other time windows.
+- **Cross-validation over mission time.** The validation split holds 693 hazard patches at half the hazard rate of the rest of the data (see Data audit), so its precision does not carry over. `--protocol cv` groups the 40 windows into 5 folds, with fold 0 equal to the validation split, fits on four and scores the fifth. All 6,471 hazard patches are then scored by a model that never saw their window. Intervals come from resampling whole windows, with thresholds chosen again in every replicate.
+
+No model has been run on the expert test set.
+
+### Results
+
+Cross-validated over 591,209 patches; 95% intervals in brackets.
+
+| Model | AUPRC | Hazard recall at 5% flagged | at 10% | at 20% | Flagged to catch 95% | Precision there |
+|---|---|---|---|---|---|---|
+| Logistic regression (256 parameters) | 0.194 [0.132, 0.269] | 56% [49, 64] | 71% [64, 78] | 84% [79, 89] | 42% [32, 48] | 2.5% |
+| Random forest (300 trees) | 0.203 [0.152, 0.291] | 58% [52, 65] | 74% [68, 79] | 86% [82, 90] | 41% [33, 48] | 2.5% |
+
+- **The forest ranks slightly better.** On the same resampled windows it is ahead by 2.9 points of recall at 10% flagged [+0.9, +5.1]. At the 95% operating point the two cannot be told apart.
+- **95% recall is expensive.** Either model has to flag about four patches in ten, and 2.5% of the flagged patches are hazard.
+- **The average hides weak stretches.** Thresholds chosen on four folds deliver 94.9% and 94.7% recall on the fifth, close to the target. Window by window it looks different: of the 29 windows with at least 40 hazard patches, logistic regression is below 90% in 5 (worst 64%) and the forest in 4 (worst 74%). For logistic regression the share flagged ranges from 3% to 84% across windows.
+- **Forward in time is harder.** Fit on windows 0 to 23 with the threshold from 24 to 31, recall on windows 32 to 39 is 91% (logistic regression) and 84% (forest) against the target of 95%.
+- **Shared rover stops do not matter.** Dropping the 25,707 patches taken at a stop their model also trained on changes recall by 0.1 points.
+- **Size.** Logistic regression is 1 kB. The forest as fitted has 13.6 million nodes, 217 MB at 16 bytes per node. A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.25 million nodes, 4 MB, and loses 1.4 points of recall at 10% flagged [-3.3, +0.1].
+- **Features.** The four intensity moments alone reach 62% recall at 10% flagged, against 71% for all 42 features. Local binary patterns are the group whose removal costs the most (3.2 points). Results of all variants are in `results/ablations/`.
+
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
 - [x] Pull supplementary Big Rock patches from MER test set and merge into test-set Hazard class: indexed as split `test_mer`, pooled by `expert_test_rows` (final evaluation still to run, once)
 - [x] Save finalized patch dataset and metadata, with reusable loading: `artifacts/patch_dataset/`, `patch_index.load_index`
 - [x] Implement sol-based train/validation split — done, no image shared between the splits (rover-stop overlap at window boundaries: see Data audit)
-- [ ] Begin Week 2 (handcrafted features, Logistic Regression, Random Forest)
+- [x] Week 2: handcrafted features, logistic regression and random forest with class weighting, evaluation code and protocols
+- [ ] Week 3: CNN; hazard-rule sensitivity at 10% / 20% / 30%
+- [ ] Week 4: efficiency benchmarks; report
