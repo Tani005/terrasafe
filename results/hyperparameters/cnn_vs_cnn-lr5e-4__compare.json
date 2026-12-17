@@ -1,0 +1,123 @@
+{
+  "method": "paired percentile bootstrap over groups (b minus a)",
+  "n_groups": 40,
+  "n_hazard_groups": 36,
+  "n_boot": 1000,
+  "confidence": 0.95,
+  "auprc": {
+    "a": 0.3556244706578795,
+    "b": 0.3249687408018964,
+    "difference": -0.030655729855983083,
+    "ci": [
+      -0.03706742953662156,
+      -0.020844100391289557
+    ]
+  },
+  "budgets": [
+    {
+      "alert_rate": 0.05,
+      "recall": {
+        "a": 0.7025884716427139,
+        "b": 0.6862926904651522,
+        "difference": -0.016295781177561697,
+        "ci": [
+          -0.02590149605498858,
+          -0.006913955148096886
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.1,
+      "recall": {
+        "a": 0.8140936485859991,
+        "b": 0.803894297635605,
+        "difference": -0.010199350950394037,
+        "ci": [
+          -0.025141919235333033,
+          0.0009749190107274875
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.2,
+      "recall": {
+        "a": 0.9077422345850719,
+        "b": 0.8975428836346778,
+        "difference": -0.010199350950394037,
+        "ci": [
+          -0.01919447844120835,
+          -0.00028965059573562687
+        ]
+      }
+    }
+  ],
+  "tuned": [
+    {
+      "target_recall": 0.95,
+      "alert_rate": {
+        "a": 0.3095521211618903,
+        "b": 0.32668142738016503,
+        "difference": 0.017129306218274742,
+        "ci": [
+          -0.008931063468132161,
+          0.03091221750059231
+        ]
+      },
+      "precision": {
+        "a": 0.0335937926889241,
+        "b": 0.03183232627616666,
+        "difference": -0.0017614664127574425,
+        "ci": [
+          -0.0035805846131935853,
+          0.0011459375424896477
+        ]
+      }
+    }
+  ],
+  "a": "cnn",
+  "b": "cnn-lr5e-4",
+  "protocol": "compare",
+  "hazard_threshold": 0.2,
+  "settings": {
+    "cnn": {
+      "name": "cnn",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {
+        "epochs": 8,
+        "batch_size": 256,
+        "lr": 0.002,
+        "hazard_oversample": 5.0,
+        "seed": 0
+      },
+      "n_features": 16384,
+      "fit_selection": {
+        "cap_per_image": 20,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    },
+    "cnn-lr5e-4": {
+      "name": "cnn-lr5e-4",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {
+        "epochs": 8,
+        "batch_size": 256,
+        "lr": 0.0005,
+        "hazard_oversample": 5.0,
+        "seed": 0
+      },
+      "n_features": 16384,
+      "fit_selection": {
+        "cap_per_image": 20,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    }
+  }
+}
