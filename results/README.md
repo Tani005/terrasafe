@@ -95,7 +95,8 @@ One setting of each model changed at a time, under the same cross-validation (`s
 | C=0.1 | 0.195 | 71 | leaf ≥ 20 | 0.202 | 74 |  |  |  |
 | C=1 (reference) | 0.194 | 71 | leaf ≥ 50 | 0.197 | 74 |  |  |  |
 | C=10 | 0.194 | 71 | leaf ≥ 200 | 0.185* | 72 |  |  |  |
-| C=100 | 0.194 | 71 |  |  |  |  |  |  |
+| C=100 | 0.194 | 71 | depth ≤ 12 | 0.180* | 71* |  |  |  |
+|  |  |  | depth ≤ 20 | 0.192* | 74 |  |  |  |
 
 The same variants with their paired differences from the reference configuration (variant minus reference, 95% interval from resampling windows) and what the model of the last cross-validation round stores.
 
@@ -112,6 +113,8 @@ The same variants with their paired differences from the reference configuration
 |  | leaf ≥ 20 | 0.202 | -0.002 [-0.006, +0.006] | 74.2 | +0.6 [-0.4, +1.2] | 81 MB |
 |  | leaf ≥ 50 | 0.197 | -0.006 [-0.015, +0.004] | 73.7 | +0.0 [-1.2, +1.1] | 38 MB |
 |  | leaf ≥ 200 | 0.185 | -0.018 [-0.036, -0.005] | 72.2 | -1.4 [-3.2, +0.3] | 11 MB |
+|  | depth ≤ 12 | 0.180 | -0.023 [-0.041, -0.011] | 71.2 | -2.4 [-4.4, -0.6] | 22 MB |
+|  | depth ≤ 20 | 0.192 | -0.012 [-0.025, -0.002] | 73.6 | -0.0 [-1.3, +0.7] | 153 MB |
 | CNN | reference | 0.356 | – | 81.4 | – | 241,124 parameters |
 |  | half the channels | 0.319 | -0.036 [-0.045, -0.026] | 80.5 | -0.9 [-2.1, -0.0] | 60,660 parameters |
 
