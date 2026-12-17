@@ -433,7 +433,7 @@ def plot_split_timeline(images: pd.DataFrame, index: pd.DataFrame) -> Figure:
     is_val = (windows["split"].astype(str) == "val").to_numpy()
     n, x = len(windows), np.arange(len(windows))
 
-    fig, ax = _figure(DOUBLE_COLUMN, 2.5)
+    fig, ax = _figure(DOUBLE_COLUMN, 2.1)
     half = min(0.3, 0.02 * n)  # bars fill 60% of a window's slot but stay thin when the windows are few
     for k in np.flatnonzero(is_val):
         ax.axvspan(k - 0.5, k + 0.5, facecolor=GRID, edgecolor="none", zorder=0)
@@ -734,7 +734,7 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
     styles = _series_styles([result["name"] for result in cv_results])
     target = _num(cv_results[0]["target_recall"])
     n_windows = max(w["window"] for result in cv_results for w in result["windows"]) + 1
-    fig, (recall_axis, share_axis) = _figure(DOUBLE_COLUMN, 3.4, 2, 1, sharex=True)
+    fig, (recall_axis, share_axis) = _figure(DOUBLE_COLUMN, 2.75, 2, 1, sharex=True)
     offsets = (np.arange(len(cv_results)) - (len(cv_results) - 1) / 2) * 0.3
     recalls, shares, weakest = [], [], {}
     for result, offset in zip(cv_results, offsets):
