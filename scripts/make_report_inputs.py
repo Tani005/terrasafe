@@ -255,7 +255,7 @@ CLAIMS = [
      lambda f: all(f[f"{m} test mer caught"] > 0.8 * f[f"{m} test mer hazard"]
                    and abs(f[f"{m} test mer flagged"] - f[f"{m} flagged"]) < 0.02 for m in ("rf", "cnn"))),
     # -- hyperparameters
-    ("Results, hyperparameters: over five orders of magnitude of C (five variants) no change of logistic "
+    ("Results, hyperparameters: over the five other values of C no change of logistic "
      "regression's recall at 10% flagged is resolved",
      lambda f: f["hyper logreg variants"] == 5 and f["hyper logreg resolved"] == 0),
     ("Results, hyperparameters: fewer trees (100) and a depth limit (12) each cost the forest recall at 10% flagged, "
@@ -275,6 +275,9 @@ CLAIMS = [
      "flagged (within one point of the reference; every other forest variant is more than one point above it)",
      lambda f: abs(f["hyper rf-depth12 recall10"] - f["logreg recall10"]) < 0.01
      and all(f[f"hyper rf-{tag} recall10"] > f["logreg recall10"] + 0.01 for tag in ("trees100", "leaf20", "leaf50", "leaf200"))),
+    ("Results, hyperparameters: in AUPRC three variants of the forest fall below logistic regression's reference",
+     lambda f: sum(f["rf auprc"] + f[f"hyper rf-{tag} auprc difference"] < f["logreg auprc"]
+                   for tag in ("trees100", "leaf20", "leaf50", "leaf200", "depth12", "depth20")) == 3),
     ("Abstract, Results, Conclusion: no single setting changes the order of the models in recall at 10% flagged "
      "(every CNN variant above every classical variant, every forest variant above every logistic regression)",
      lambda f: f["hyper worst cnn recall10"] > f["hyper best classical recall10"]
@@ -1404,7 +1407,7 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
                 f"blocked cross-validation: {t('NumFolds')} folds of {t('WindowsPerFold')} time windows, each patch "
                 "predicted by a model that never saw its window. Fold 0 is the validation split. "
                 + ("The expert test sets were evaluated more than once (last section). " if macros.has("TestRepeated")
-                   else "The expert test sets were used once, at the end (last section). " if macros.has("TestEvaluatedOn")
+                   else "The expert test sets were used once (last section). " if macros.has("TestEvaluatedOn")
                    else "No model has been run on the expert test set. ")
                 + "Brackets are 95% intervals from resampling whole windows.")
         notes = []
