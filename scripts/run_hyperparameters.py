@@ -52,7 +52,8 @@ GRID = {
 PROTOCOL = "cv5"
 
 
-def variant_command(model: str, tag: str, setting: dict, out: Path, jobs: int | None) -> list[str]:
+def variant_command(model: str, tag: str, setting: dict, out: Path, jobs: int | None,
+                    data: str | None = None) -> list[str]:
     """The training command of one variant."""
     if model == "cnn":
         command = [sys.executable, str(REPO / "scripts" / "train_cnn.py"), "--protocol", "cv"]
@@ -65,6 +66,8 @@ def variant_command(model: str, tag: str, setting: dict, out: Path, jobs: int | 
             command += ["--set", f"{key}={value}"]
         if jobs is not None:
             command += ["--jobs", str(jobs)]
+    if data is not None:
+        command += ["--data", data]
     return command + ["--tag", tag, "--out", str(out)]
 
 
@@ -73,6 +76,8 @@ def main(argv=None) -> int:
     parser.add_argument("--only", nargs="+", choices=sorted(GRID), default=sorted(GRID), metavar="MODEL",
                         help="models to run (default: all)")
     parser.add_argument("--out", default="results/hyperparameters", help="folder for the result files")
+    parser.add_argument("--data", default=None, help="dataset folder, read only to build a missing feature or pixel "
+                                                     "cache (default: $TERRASAFE_DATA, then ./ai4mars_data)")
     parser.add_argument("--jobs", type=int, default=None, help="parallel workers for the forest (default: all cores)")
     parser.add_argument("--list", action="store_true", help="print the grid and stop")
     args = parser.parse_args(argv)
@@ -88,7 +93,7 @@ def main(argv=None) -> int:
                 continue
             if not result.exists():
                 print(f"== {name}: {setting}", flush=True)
-                subprocess.run(variant_command(model, tag, setting, out, args.jobs), cwd=REPO, check=True)
+                subprocess.run(variant_command(model, tag, setting, out, args.jobs, args.data), cwd=REPO, check=True)
             if not comparison.exists():
                 subprocess.run([sys.executable, str(REPO / "scripts" / "compare_models.py"), model, name,
                                 "--out", str(out)], cwd=REPO, check=True)

@@ -54,6 +54,9 @@ def test_the_command_runs_the_shared_cross_validation_and_keeps_away_from_the_te
     assert "--overwrite" not in command and not any("evaluate_test" in part for part in command)
     if model != "cnn":
         assert command[command.index("--models") + 1] == model
+    assert "--data" not in command
+    elsewhere = study.variant_command(model, tag, study.GRID[model][tag], tmp_path, jobs=2, data="/somewhere")
+    assert elsewhere[elsewhere.index("--data") + 1] == "/somewhere"
 
 
 def test_the_cnn_command_spells_a_list_as_separate_numbers(tmp_path):
