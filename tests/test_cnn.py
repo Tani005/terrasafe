@@ -35,6 +35,15 @@ def test_network_size_and_operation_count():
     assert net(torch.zeros(2, 1, 32, 32)).shape == (2, 4)  # the mean over space makes any size work
 
 
+def test_a_narrower_network_is_a_setting_not_another_class():
+    net = cnn.PatchNet(4, widths=(16, 32, 64, 64))  # the half-width variant of the hyperparameter study
+    assert cnn.count_parameters(net) == 60_660
+    assert cnn.count_macs(net) == 9 * (1 * 16 * 64**2 + 16 * 32 * 32**2 + 32 * 64 * 16**2 + 64 * 64 * 8**2) + 64 * 4
+    assert net(torch.zeros(2, 1, 128, 128)).shape == (2, 4)
+    model = cnn.CnnModel(widths=[16, 32, 64, 64])
+    assert model.widths == (16, 32, 64, 64)
+
+
 def test_the_defaults_are_the_settings_the_report_states():
     """Section 3.1 of the report quotes these; the scripts pass the first four and leave the weight decay to the class."""
     model = cnn.CnnModel()

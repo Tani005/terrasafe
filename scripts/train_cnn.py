@@ -57,6 +57,8 @@ def main(argv=None) -> int:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--hazard-oversample", type=float, default=5.0)
+    parser.add_argument("--widths", type=int, nargs="+", default=None, metavar="N",
+                        help="channels of the convolution blocks, one number per block (default: 32 64 128 128)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default=None, help="mps, cuda or cpu (default: the first that is available)")
     parser.add_argument("--out", default="results/cnn", help="folder for the result files")
@@ -74,6 +76,10 @@ def main(argv=None) -> int:
     name = "cnn" if args.tag is None else f"cnn-{args.tag}"
     params = dict(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
                   hazard_oversample=args.hazard_oversample, seed=args.seed)
+    if args.widths is not None:  # recorded only when given, so that a default run keeps the settings of the stored results
+        if min(args.widths) < 1:
+            parser.error("--widths: every block needs at least one channel")
+        params["widths"] = list(args.widths)
     run = {"split": classical.run_split, "cv": classical.run_cv, "forward": classical.run_forward}[args.protocol]
     defaults = inspect.signature(run).parameters
     protocol = f"cv{defaults['n_folds'].default}" if args.protocol == "cv" else args.protocol
