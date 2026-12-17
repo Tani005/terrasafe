@@ -252,7 +252,7 @@ Cross-validated over 591,209 patches; 95% intervals in brackets. Latency is one 
 
 ### The expert test sets, once
 
-One evaluation, on Dec 16, 2026, after every other result was in git. Each model was refitted on all 591,209 training and validation patches (the CNN on 299,180 of them, under its per-image cap) and scored at the threshold its cross-validation had fixed for 95% recall. Accuracy and the recall of safe and caution patches are at the default decision; hazard is the number of hazard patches caught at the threshold, and flagged the share of all patches flagged at it.
+One evaluation, on Dec 16, 2026, after every other result but the hyperparameter study was in git. Each model was refitted on all 591,209 training and validation patches (the CNN on 299,180 of them, under its per-image cap) and scored at the threshold its cross-validation had fixed for 95% recall. Accuracy and the recall of safe and caution patches are at the default decision; hazard is the number of hazard patches caught at the threshold, and flagged the share of all patches flagged at it.
 
 | Model | Curiosity: accuracy | safe | caution | hazard caught | flagged | MER: accuracy | safe | caution | hazard caught | flagged |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -288,10 +288,12 @@ make all           # dataset, audit, classical models, variants, sensitivity, ti
 make cnn           # the CNN: validation split, cross-validation, forward check, a second seed, comparisons, timing (8 trainings)
 make cnn-sensitivity   # the CNN under the 10% / 20% / 30% hazard rule (15 trainings)
 make hyperparameters   # one setting of each model changed at a time (11 classical variants, 10 CNN trainings)
+make figures report    # again after any of the three targets above: figures, tables and PDF from the new results
 ```
 
 - `make all` leaves the CNN out, because it needs PyTorch and a GPU to finish in reasonable time; its results are in git, so figures and report build without it. `make test-set` is the one evaluation on the expert test sets. Its results go into git, and it refuses to run a second time.
 
+- `make hyperparameters` skips every variant whose result file is in `results/hyperparameters/`, and ours are in git: on a clone it trains only what is missing there (the CNN's lower learning rate). To run the whole study again, delete the folder first (`rm -r results/hyperparameters`; `git checkout results/hyperparameters` brings ours back), then `make hyperparameters && make report`.
 - `make` calls `python3`; pass `PY=python` where the interpreter has that name. The data folder is `$TERRASAFE_DATA` if set, else `ai4mars_data/`.
 - `make report` compiles the PDF with tectonic (`brew install tectonic`, or `conda install -c conda-forge tectonic`). Any LaTeX does, run twice so that the cross-references resolve: `cd report && pdflatex main.tex && pdflatex main.tex`.
 - On Windows the Makefile needs Git Bash or WSL; the python commands it runs work anywhere.
