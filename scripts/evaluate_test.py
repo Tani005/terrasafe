@@ -15,6 +15,10 @@ caution; it holds a handful of hazard patches, so hazard is reported as counts.
 The MER set comes from other rovers and cameras, so what it measures is
 transfer across missions.
 
+Next to each result, the scores of every test patch are stored
+(``<name>__test.npz``), so that a later question can be answered from them
+without scoring the test sets a second time.
+
 A result that is already there is not replaced: the test sets are meant to be
 looked at once. If a run stops halfway, running it again evaluates only the
 models that have no result yet. --overwrite exists for a rerun after a bug, and
@@ -25,7 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -77,6 +81,8 @@ def unusable(result: dict) -> str | None:
     """Why a result cannot be the basis of the test evaluation, or None if it can."""
     if str(result.get("name", "")).split("-")[0] not in ("cnn", *classical.MODELS):
         return f"no model named {result.get('name')!r}"
+    if result["name"] not in ("cnn", *classical.MODELS):
+        return "a tagged variant; the test evaluation is for the main models"
     if not str(result.get("protocol", "")).startswith("cv") or "final_threshold" not in result:
         return "not a cross-validation result, so it fixes no hazard threshold"
     selection = result.get("fit_selection") or {}
@@ -93,7 +99,7 @@ def build_model(result: dict, jobs: int | None, device: str | None):
     if family == "cnn":
         import cnn
 
-        return cnn.CnnModel(device=device, **params), True
+        return cnn.CnnModel(device=device, **{"verbose": True, **params}), True  # a quiet fit of minutes looks stuck
     if family not in classical.MODELS:
         raise ValueError(f"{result['name']}: no model of that name")
     if family == "rf" and jobs is not None:
@@ -154,7 +160,8 @@ def main(argv=None) -> int:
                                                 patch_size=patch_size, n_jobs=args.jobs,
                                                 cache_path=args.features_cache,
                                                 feature_names=feature_module.FEATURE_NAMES)
-    for result, (model, reads_pixels) in zip(runs, built):
+    for result in runs:
+        model, reads_pixels = built.pop(0)  # a model is released once its result is written: the next fit needs the memory
         name, level, rule = result["name"], result["level"], result["hazard_threshold"]
         X = pixels if reads_pixels else features
         y_tier = labels.tier_labels(counts, rule)
@@ -169,11 +176,14 @@ def main(argv=None) -> int:
         print(f"{name}: fitting on {len(fit_rows):,} training and validation patches", flush=True)
         model.fit(X[fit_rows], y_model[fit_rows])
         n_classes = len(classical.LEVELS[level])
+        now = datetime.now().astimezone()
         record = {"name": name, "protocol": "test", "level": level, "hazard_threshold": rule,
                   "params": result.get("params") or {}, "fit_selection": result.get("fit_selection"),
-                  "n_fit": int(len(fit_rows)), "threshold_source": "final_threshold of the cross-validation",
-                  "target_recall": result["target_recall"], "evaluated_on": date.today().isoformat(),
-                  "repeated": name in existing, "sources": {}}
+                  "n_fit": int(len(fit_rows)), "fit_history": getattr(model, "history_", None),
+                  "threshold_source": "final_threshold of the cross-validation",
+                  "target_recall": result["target_recall"], "evaluated_on": now.date().isoformat(),
+                  "evaluated_at": now.isoformat(timespec="seconds"), "repeated": name in existing, "sources": {}}
+        scores = {}
         for source, split in SOURCES.items():
             rows = np.flatnonzero((index["split"] == split).to_numpy())
             if not len(rows):
@@ -182,7 +192,11 @@ def main(argv=None) -> int:
             tier_proba = metrics.collapse_to_tiers(proba) if level == "terrain" else proba
             record["sources"][source] = score_source(index.iloc[rows], tier_proba, y_tier[rows],
                                                      result["final_threshold"], args.n_boot)
+            scores[f"{source}_positions"], scores[f"{source}_tier_proba"] = rows, np.asarray(tier_proba, dtype=np.float64)
         path = metrics.save_json(record, out / f"{name}__test.json")
+        # After the result, so that a failure here leaves no scored model without one. Full precision: rounded
+        # to 32 bits, a score at the threshold can fall on its other side.
+        np.savez_compressed(out / f"{name}__test.npz", threshold=result["final_threshold"], **scores)
         for source, scored in record["sources"].items():
             hazard = scored["hazard"]
             print(f"  {source:<9s} {scored['n']:>5,} patches | accuracy {scored['accuracy_default']:.3f} | hazard caught "

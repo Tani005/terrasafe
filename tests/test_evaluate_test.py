@@ -82,6 +82,24 @@ def test_test_sets_are_scored_once_with_the_threshold_of_the_cross_validation(ru
             assert 0 <= scored["hazard"]["caught_at_threshold"] <= scored["hazard"]["n"]
             assert np.array(scored["confusion_default"]).sum() == len(rows)
             assert scored["accuracy_default"] == pytest.approx(np.trace(scored["confusion_default"]) / len(rows))
+        # the scores of every test patch are kept, so a later question needs no second look at the test sets:
+        # what the result reports can be counted again from them
+        kept = np.load(out / f"{name}__test.npz")
+        assert float(kept["threshold"]) == cv["final_threshold"]
+        for source, split in (("curiosity", "test"), ("mer", "test_mer")):
+            scored, positions = record["sources"][source], kept[f"{source}_positions"]
+            proba = kept[f"{source}_tier_proba"]
+            assert proba.dtype == np.float64 and proba.shape == (scored["n"], len(labels.TIERS))
+            assert (index["split"].to_numpy()[positions] == split).all()
+            y = index["label"].to_numpy()[positions]
+            flagged = proba[:, labels.HAZARD] >= cv["final_threshold"]
+            assert int((flagged & (y == labels.HAZARD)).sum()) == scored["hazard"]["caught_at_threshold"]
+            assert flagged.mean() == pytest.approx(scored["flagged_share_at_threshold"])
+            assert (proba.argmax(axis=1) == y).mean() == pytest.approx(scored["accuracy_default"])
+        assert record["evaluated_at"].startswith(record["evaluated_on"])
+    assert metrics.load_json(out / "logreg__test.json")["fit_history"] is None
+    history = metrics.load_json(out / "cnn__test.json")["fit_history"]  # the one fit that could go wrong unseen
+    assert [epoch["epoch"] for epoch in history] == [1] and all(epoch["loss"] > 0 for epoch in history)
     dev = index["split"].isin(["train", "val"]).sum()
     assert metrics.load_json(out / "logreg__test.json")["n_fit"] == dev          # every training and validation patch
     assert metrics.load_json(out / "cnn__test.json")["n_fit"] < dev              # capped, as in its cross-validation
@@ -123,7 +141,8 @@ def test_only_a_main_cross_validation_result_can_be_evaluated_on_the_test_sets(r
              "sample of the rows": {**reference, "fit_selection": {**reference["fit_selection"], "max_fit_rows": 100}},
              "subset of the features": {**reference, "fit_selection": {**reference["fit_selection"],
                                                                        "feature_groups": ["moments"]}},
-             "no model named": {**reference, "name": "svm"}}
+             "no model named": {**reference, "name": "svm"},
+             "tagged variant": {**reference, "name": "logreg-cap20"}}
     for message, content in cases.items():
         path = tmp_path / "candidate.json"
         path.unlink(missing_ok=True)
