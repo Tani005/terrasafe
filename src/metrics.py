@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import warnings
 from pathlib import Path
 from statistics import NormalDist
@@ -724,7 +725,11 @@ def save_json(obj, path) -> Path:
     """Write a result dict as strict JSON (NaN becomes null)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(to_jsonable(obj), indent=2, allow_nan=False) + "\n")
+    # Written under another name and moved into place: a write cut short must not leave half a result behind,
+    # because scripts take "the file exists" for "the run is done".
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text(json.dumps(to_jsonable(obj), indent=2, allow_nan=False) + "\n")
+    os.replace(partial, path)
     return path
 
 
