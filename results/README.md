@@ -27,7 +27,7 @@ Hazard patches the expert test sets offer under each label merge, with the numbe
 
 ## Models
 
-All model numbers below come from the 591,209 training and validation patches, scored by blocked cross-validation: 5 folds of 8 time windows, each patch predicted by a model that never saw its window. Fold 0 is the validation split. No model has been run on the expert test set. Brackets are 95% intervals from resampling whole windows.
+All model numbers below come from the 591,209 training and validation patches, scored by blocked cross-validation: 5 folds of 8 time windows, each patch predicted by a model that never saw its window. Fold 0 is the validation split. The expert test sets were used once, at the end (last section). Brackets are 95% intervals from resampling whole windows.
 
 How well the hazard score ranks patches (recall in percent).
 
@@ -120,3 +120,13 @@ One thread of a laptop (Apple M4), scikit-image features and scikit-learn models
 ![Hazard recall at 10% of patches flagged against latency and size.](../report/figures/recall_vs_compute.png)
 
 *Hazard recall at 10% of patches flagged against latency and size.*
+
+## Expert test sets
+
+Evaluated once, on 2026-12-16, after everything above was final. Each model was refitted on the training and validation patches with the settings of its cross-validation (the CNN under its per-image cap, on 299,180 patches) and decided at the hazard threshold that cross-validation fixed. Accuracy and the recall of safe and caution patches (percent) are at the default decision, the most probable risk level. Hazard caught and the share of patches flagged (percent) are at that threshold. The Curiosity set holds 7 hazard patches from 1 image, so its hazard column is a count, not a recall estimate. The MER set comes from other rovers and cameras: it measures transfer across missions.
+
+| Model | Curiosity test set (7,162 patches): Accuracy | Curiosity test set (7,162 patches): Safe | Curiosity test set (7,162 patches): Caution | Curiosity test set (7,162 patches): Hazard | Curiosity test set (7,162 patches): Flagged | MER test set (3,458 patches): Accuracy | MER test set (3,458 patches): Safe | MER test set (3,458 patches): Caution | MER test set (3,458 patches): Hazard | MER test set (3,458 patches): Flagged |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Logistic regression | 86 | 86 | 87 | 7 of 7 | 17 | 70 | 61 | 78 | 2 of 37 | 12 |
+| Random forest | 94 | 91 | 96 | 7 of 7 | 20 | 73 | 55 | 87 | 34 of 37 | 40 |
+| CNN | 97 | 96 | 97 | 7 of 7 | 14 | 84 | 83 | 86 | 31 of 37 | 32 |

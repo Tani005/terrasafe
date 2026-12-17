@@ -229,6 +229,31 @@ CLAIMS = [
      lambda f: f["test models"] == len(MODELS_IN_TEXT)),
     ("Results, expert test sets: the evaluation scored every patch of the two expert test sets",
      lambda f: f["test curiosity patches"] == f["test patches"] and f["test mer patches"] == f["test_mer patches"]),
+    ("Results, expert test sets: on the Curiosity set the models keep the order of accuracy that cross-validation gave",
+     lambda f: f["cnn test curiosity accuracy"] > f["rf test curiosity accuracy"] > f["logreg test curiosity accuracy"]
+     and f["cnn accuracy"] > f["rf accuracy"] > f["logreg accuracy"]),
+    ("Results, expert test sets: each model is more accurate on the Curiosity set than on the held-out crowd labels",
+     lambda f: all(f[f"{m} test curiosity accuracy"] > f[f"{m} accuracy"] for m in MODELS_IN_TEXT)),
+    ("Results, expert test sets, Conclusion: at its threshold every model catches all hazard patches of the Curiosity set",
+     lambda f: all(f[f"{m} test curiosity caught"] == f[f"{m} test curiosity hazard"] == f["test hazard"]
+                   for m in MODELS_IN_TEXT)),
+    ("Results, expert test sets: by the default decision logistic regression and the CNN catch all Curiosity hazard "
+     "patches and the forest does not",
+     lambda f: f["logreg test curiosity caught default"] == f["cnn test curiosity caught default"] == f["test hazard"]
+     > f["rf test curiosity caught default"]),
+    ("Results, expert test sets, Conclusion: every model is less accurate on the MER set, the CNN losing least",
+     lambda f: all(f[f"{m} test mer accuracy"] < f[f"{m} test curiosity accuracy"] for m in MODELS_IN_TEXT)
+     and f["cnn test curiosity accuracy"] - f["cnn test mer accuracy"]
+     < min(f[f"{m} test curiosity accuracy"] - f[f"{m} test mer accuracy"] for m in ("logreg", "rf"))),
+    ("Results, expert test sets, Abstract, Conclusion: by the default decision no model labels a MER hazard patch hazard",
+     lambda f: all(f[f"{m} test mer caught default"] == 0 for m in MODELS_IN_TEXT)),
+    ("Results, expert test sets: logistic regression's threshold does not carry over to MER (under a tenth of the "
+     "hazard patches caught)",
+     lambda f: f["logreg test mer caught"] < 0.1 * f["logreg test mer hazard"]),
+    ("Results, expert test sets: the forest and the CNN catch most MER hazard patches (over four in five) while "
+     "flagging about what their thresholds flag in cross-validation (within 2 points)",
+     lambda f: all(f[f"{m} test mer caught"] > 0.8 * f[f"{m} test mer hazard"]
+                   and abs(f[f"{m} test mer flagged"] - f[f"{m} flagged"]) < 0.02 for m in ("rf", "cnn"))),
 ]
 
 
@@ -619,6 +644,7 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
                           f"{name} flagged": moved["alert_rate"], f"{name} recall": moved["recall"],
                           f"{name} strict recall": result["transferred_strict"]["recall"],
                           f"{name} argmax recall": scored["argmax"]["hazard_recall"],
+                          f"{name} accuracy": scored["argmax"]["accuracy"],
                           "target": result["target_recall"]})
             FACTS[f"{name} recall10 lo"], FACTS[f"{name} recall10 hi"] = budget(scored, 0.10)["ci"]
             spread, footprint = result["window_spread"], sizes.get(name, result["footprint"])
@@ -1154,6 +1180,7 @@ def test_inputs(folder: Path, macros: Macros, out: Path) -> None:
             macros.add(f"{tag}Test{word}Flagged", percent(scored["flagged_share_at_threshold"], 0))
             FACTS.update({f"{name} test {source} accuracy": scored["accuracy_default"],
                           f"{name} test {source} caught": hazard["caught_at_threshold"],
+                          f"{name} test {source} caught default": hazard["caught_default"],
                           f"{name} test {source} hazard": hazard["n"],
                           f"{name} test {source} flagged": scored["flagged_share_at_threshold"],
                           f"{name} test {source} safe recall": recall["safe"],
@@ -1166,8 +1193,8 @@ def test_inputs(folder: Path, macros: Macros, out: Path) -> None:
              for source in TEST_SOURCES}
     write(out / "table_test.tex", table(
         ["Model", *columns, *columns], rows, "l" + "r" * 10,
-        groups=[("", 1), (f"Curiosity expert test set{sizes['curiosity']}", 5),
-                (f"MER expert test set{sizes['mer']}", 5)]))
+        groups=[("", 1), (f"Curiosity test set{sizes['curiosity']}", 5),
+                (f"MER test set{sizes['mer']}", 5)]))
 
 
 def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> None:
