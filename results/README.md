@@ -96,6 +96,9 @@ Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: 
 | Random forest | 10% | 0.201 | 0.203 | 0.201 | 71 | 74 | 75 | 44 | 42 | 41 |
 |  | 20% | 0.199 | 0.203 | 0.202 | 71 | 74 | 75 | 45 | 41 | 40 |
 |  | 30% | 0.198 | 0.204 | 0.204 | 70 | 73 | 75 | 47 | 42 | 40 |
+| CNN | 10% | 0.343 | 0.349 | 0.348 | 80 | 82 | 83 | 35 | 33 | 31 |
+|  | 20% | 0.345 | 0.356 | 0.358 | 79 | 81 | 83 | 35 | 31 | 29 |
+|  | 30% | 0.336 | 0.350 | 0.357 | 78 | 81 | 83 | 36 | 32 | 29 |
 
 ![The same three measures against the rule that labels the scored patches. Filled markers: trained under that rule. Open markers: trained under the 20% rule.](../report/figures/threshold_sensitivity.png)
 
