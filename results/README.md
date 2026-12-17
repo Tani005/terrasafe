@@ -84,6 +84,37 @@ Logistic regression under the same cross-validation, on each feature group alone
 | Co-occurrence matrix | 8 | 0.13 | 0.063 | 49 | 0.187 | 69 |
 | All five groups | 42 | 1.3 | 0.194 | 71 | – | – |
 
+## Hyperparameters
+
+One setting of each model changed at a time, under the same cross-validation (`scripts/run_hyperparameters.py`). Recall is the hazard recall (%) with 10% of the patches flagged. An asterisk marks a difference from the model's reference configuration that is resolved on paired replicates. The reference configurations were fixed before this study, which was run after the test evaluation and chose nothing: no other number here depends on it.
+
+| Logistic regression: Setting | Logistic regression: AUPRC | Logistic regression: Recall | Random forest: Setting | Random forest: AUPRC | Random forest: Recall | CNN: Setting | CNN: AUPRC | CNN: Recall |
+|---|---|---|---|---|---|---|---|---|
+| C=0.001 | 0.191 | 70 | reference | 0.203 | 74 | reference | 0.356 | 81 |
+| C=0.01 | 0.195 | 71 | 100 trees | 0.199* | 73* | half the channels | 0.319* | 80* |
+| C=0.1 | 0.195 | 71 | leaf ≥ 20 | 0.202 | 74 |  |  |  |
+| C=1 (reference) | 0.194 | 71 | leaf ≥ 50 | 0.197 | 74 |  |  |  |
+| C=10 | 0.194 | 71 | leaf ≥ 200 | 0.185* | 72 |  |  |  |
+| C=100 | 0.194 | 71 |  |  |  |  |  |  |
+
+The same variants with their paired differences from the reference configuration (variant minus reference, 95% interval from resampling windows) and what the model of the last cross-validation round stores.
+
+| Model | Setting | AUPRC | Difference | Recall at 10% | Difference (points) | Size (last fold's model) |
+|---|---|---|---|---|---|---|
+| Logistic regression | C=0.001 | 0.191 | -0.004 [-0.012, +0.003] | 70.2 | -0.6 [-1.2, +0.3] | 256 parameters |
+|  | C=0.01 | 0.195 | +0.000 [-0.004, +0.004] | 70.8 | +0.0 [-0.4, +0.6] | 256 parameters |
+|  | C=0.1 | 0.195 | +0.001 [-0.001, +0.003] | 70.8 | +0.0 [-0.3, +0.4] | 256 parameters |
+|  | C=1 (reference) | 0.194 | – | 70.8 | – | 256 parameters |
+|  | C=10 | 0.194 | -0.000 [-0.001, +0.001] | 70.7 | -0.1 [-0.2, +0.2] | 256 parameters |
+|  | C=100 | 0.194 | -0.000 [-0.001, +0.000] | 70.6 | -0.1 [-0.3, +0.2] | 256 parameters |
+| Random forest | reference | 0.203 | – | 73.6 | – | 217 MB |
+|  | 100 trees | 0.199 | -0.004 [-0.007, -0.003] | 72.6 | -1.0 [-1.6, -0.3] | 72 MB |
+|  | leaf ≥ 20 | 0.202 | -0.002 [-0.006, +0.006] | 74.2 | +0.6 [-0.4, +1.2] | 81 MB |
+|  | leaf ≥ 50 | 0.197 | -0.006 [-0.015, +0.004] | 73.7 | +0.0 [-1.2, +1.1] | 38 MB |
+|  | leaf ≥ 200 | 0.185 | -0.018 [-0.036, -0.005] | 72.2 | -1.4 [-3.2, +0.3] | 11 MB |
+| CNN | reference | 0.356 | – | 81.4 | – | 241,124 parameters |
+|  | half the channels | 0.319 | -0.036 [-0.045, -0.026] | 80.5 | -0.9 [-2.1, -0.0] | 60,660 parameters |
+
 ## Hazard rule
 
 Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: the rule the training patches were labeled with. Columns within each block: the rule the held-out patches are scored against. Recall is the hazard recall (%) with 10% of the patches flagged. Flagged is the share of patches (%) that has to be flagged to reach the target recall, with the threshold chosen on the scored patches themselves.
