@@ -272,6 +272,15 @@ CLAIMS = [
      "depends on the bootstrap seed",
      lambda f: 0.24 < f["hyper cnn-half parameter share"] < 0.26 and f["hyper cnn-half auprc hi"] < 0
      and abs(f["hyper cnn-half recall10 hi"]) < 0.002),
+    ("Results, hyperparameters: with a quarter of the learning rate the CNN's loss in AUPRC is resolved and its "
+     "loss in recall at 10% flagged is not",
+     lambda f: f["hyper cnn-lr5e-4 auprc hi"] < 0
+     and f["hyper cnn-lr5e-4 recall10 lo"] <= 0 <= f["hyper cnn-lr5e-4 recall10 hi"]),
+    ("Results, hyperparameters: either CNN variant loses about a point of recall at 10% flagged (0.5 to 1.5)",
+     lambda f: all(0.005 < -f[f"hyper cnn-{tag} recall10 difference"] < 0.015 for tag in ("half", "lr5e-4"))),
+    ("Methods, Results: every variant of the grid has been run (the study changes the width and the peak learning "
+     "rate of the CNN)",
+     lambda f: f["hyper complete"] == 1 and f["hyper cnn settings"] == 2),
     ("Results, hyperparameters: with 100 trees the forest flags resolvably more patches for the target recall",
      lambda f: f["hyper rf-trees100 flagged lo"] > 0),
     ("Results, hyperparameters: only the depth-limited forest falls to logistic regression's level in recall at 10% "

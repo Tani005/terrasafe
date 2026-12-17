@@ -92,7 +92,7 @@ One setting of each model changed at a time, under the same cross-validation (`s
 |---|---|---|---|---|---|---|---|---|
 | C=0.001 | 0.191 | 70 | reference | 0.203 | 74 | reference | 0.356 | 81 |
 | C=0.01 | 0.195 | 71 | 100 trees | 0.199* | 73* | half the channels | 0.319* | 80* |
-| C=0.1 | 0.195 | 71 | leaf ≥ 20 | 0.202 | 74 |  |  |  |
+| C=0.1 | 0.195 | 71 | leaf ≥ 20 | 0.202 | 74 | learning rate 0.0005 | 0.325* | 80 |
 | C=1 (reference) | 0.194 | 71 | leaf ≥ 50 | 0.197 | 74 |  |  |  |
 | C=10 | 0.194 | 71 | leaf ≥ 200 | 0.185* | 72 |  |  |  |
 | C=100 | 0.194 | 71 | depth ≤ 12 | 0.180* | 71* |  |  |  |
@@ -117,6 +117,7 @@ The same variants with their paired differences from the reference configuration
 |  | depth ≤ 20 | 0.192 | -0.012 [-0.025, -0.002] | 73.6 | -0.0 [-1.3, +0.7] | 153 MB |
 | CNN | reference | 0.356 | – | 81.4 | – | 241,124 parameters |
 |  | half the channels | 0.319 | -0.036 [-0.045, -0.026] | 80.5 | -0.9 [-2.1, -0.0] | 60,660 parameters |
+|  | learning rate 0.0005 | 0.325 | -0.031 [-0.037, -0.021] | 80.4 | -1.0 [-2.5, +0.1] | 241,124 parameters |
 
 ## Hazard rule
 
