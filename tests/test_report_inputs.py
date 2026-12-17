@@ -209,7 +209,7 @@ def test_generator_runs_and_every_statement_of_the_report_still_holds(generated,
     assert status == 0 and failed == [], f"statements of the report text that no longer hold: {failed}"
     # With every result in place, every statement has to be checked: a skipped one is a missing file or a wrong key.
     assert unchecked == [], f"statements that could not be checked: {unchecked}"
-    assert (work / "results" / "README.md").read_text().startswith("# Results so far")
+    assert (work / "results" / "README.md").read_text().startswith("# Results\n")
 
 
 def test_every_number_the_report_uses_is_generated(generated):
