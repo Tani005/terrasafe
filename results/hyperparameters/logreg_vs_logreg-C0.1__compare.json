@@ -1,0 +1,113 @@
+{
+  "method": "paired percentile bootstrap over groups (b minus a)",
+  "n_groups": 40,
+  "n_hazard_groups": 36,
+  "n_boot": 1000,
+  "confidence": 0.95,
+  "auprc": {
+    "a": 0.19434668504150132,
+    "b": 0.1951330560824466,
+    "difference": 0.0007863710409452829,
+    "ci": [
+      -0.0012070320913206592,
+      0.0025540177604478154
+    ]
+  },
+  "budgets": [
+    {
+      "alert_rate": 0.05,
+      "recall": {
+        "a": 0.5594189460670684,
+        "b": 0.5594189460670684,
+        "difference": 0.0,
+        "ci": [
+          -0.0029505150362650304,
+          0.0037166268406954276
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.1,
+      "recall": {
+        "a": 0.7076031525266584,
+        "b": 0.7079276773296245,
+        "difference": 0.0003245248029660752,
+        "ci": [
+          -0.0027242720494689006,
+          0.004203021634185573
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.2,
+      "recall": {
+        "a": 0.8443826301962603,
+        "b": 0.8439190233348787,
+        "difference": -0.00046360686138158247,
+        "ci": [
+          -0.0029154837834631632,
+          0.002804025514592789
+        ]
+      }
+    }
+  ],
+  "tuned": [
+    {
+      "target_recall": 0.95,
+      "alert_rate": {
+        "a": 0.4136269914700216,
+        "b": 0.41781332828153833,
+        "difference": 0.004186336811516755,
+        "ci": [
+          -0.005712008918342368,
+          0.007580129434378985
+        ]
+      },
+      "precision": {
+        "a": 0.02514108121370737,
+        "b": 0.02488917677064146,
+        "difference": -0.00025190444306591106,
+        "ci": [
+          -0.0004547907873972514,
+          0.0004212548605219439
+        ]
+      }
+    }
+  ],
+  "a": "logreg",
+  "b": "logreg-C0.1",
+  "protocol": "compare",
+  "hazard_threshold": 0.2,
+  "settings": {
+    "logreg": {
+      "name": "logreg",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {},
+      "n_features": 42,
+      "fit_selection": {
+        "cap_per_image": null,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    },
+    "logreg-C0.1": {
+      "name": "logreg-C0.1",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {
+        "C": 0.1
+      },
+      "n_features": 42,
+      "fit_selection": {
+        "cap_per_image": null,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    }
+  }
+}

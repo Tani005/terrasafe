@@ -1,0 +1,114 @@
+{
+  "method": "paired percentile bootstrap over groups (b minus a)",
+  "n_groups": 40,
+  "n_hazard_groups": 36,
+  "n_boot": 1000,
+  "confidence": 0.95,
+  "auprc": {
+    "a": 0.20341339481429246,
+    "b": 0.18525936669838747,
+    "difference": -0.018154028115904997,
+    "ci": [
+      -0.03568848158436616,
+      -0.004818536350273747
+    ]
+  },
+  "budgets": [
+    {
+      "alert_rate": 0.05,
+      "recall": {
+        "a": 0.5815175397929223,
+        "b": 0.5707000463606862,
+        "difference": -0.010817493432236147,
+        "ci": [
+          -0.029580364333516275,
+          0.007774757366987429
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.1,
+      "recall": {
+        "a": 0.7362076958738989,
+        "b": 0.7219904187915315,
+        "difference": -0.014217277082367419,
+        "ci": [
+          -0.03234934326370592,
+          0.0032795288824532883
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.2,
+      "recall": {
+        "a": 0.8576726935558646,
+        "b": 0.8601452634832328,
+        "difference": 0.002472569927368218,
+        "ci": [
+          -0.008894810846314903,
+          0.01065501652637295
+        ]
+      }
+    }
+  ],
+  "tuned": [
+    {
+      "target_recall": 0.95,
+      "alert_rate": {
+        "a": 0.4129318058419273,
+        "b": 0.38555231736999945,
+        "difference": -0.027379488471927838,
+        "ci": [
+          -0.04809405988569136,
+          -0.006889699328359188
+        ]
+      },
+      "precision": {
+        "a": 0.02518340713311405,
+        "b": 0.026971773521334376,
+        "difference": 0.001788366388220327,
+        "ci": [
+          0.0003477776388663543,
+          0.003943516120317654
+        ]
+      }
+    }
+  ],
+  "a": "rf",
+  "b": "rf-leaf200",
+  "protocol": "compare",
+  "hazard_threshold": 0.2,
+  "settings": {
+    "rf": {
+      "name": "rf",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {},
+      "n_features": 42,
+      "fit_selection": {
+        "cap_per_image": null,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    },
+    "rf-leaf200": {
+      "name": "rf-leaf200",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {
+        "min_samples_leaf": 200,
+        "n_jobs": 6
+      },
+      "n_features": 42,
+      "fit_selection": {
+        "cap_per_image": null,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    }
+  }
+}
