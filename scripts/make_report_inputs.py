@@ -267,10 +267,13 @@ CLAIMS = [
                    for tag in ("depth20", "leaf20", "leaf50", "leaf200"))),
     ("Results, hyperparameters: with at least 50 patches per leaf the forest has about 6 times fewer nodes",
      lambda f: 5.5 <= f["hyper rf-leaf50 times smaller"] < 6.5),
-    ("Results, hyperparameters: the CNN with half the channels has a quarter of the parameters; its losses in AUPRC "
-     "and in recall at 10% flagged are both resolved, the second barely (within 0.2 points of zero)",
+    ("Results, hyperparameters: the CNN with half the channels has a quarter of the parameters; its loss in AUPRC is "
+     "resolved; the interval of its loss in recall at 10% flagged ends within 0.2 points of zero, on a side that "
+     "depends on the bootstrap seed",
      lambda f: 0.24 < f["hyper cnn-half parameter share"] < 0.26 and f["hyper cnn-half auprc hi"] < 0
-     and -0.002 < f["hyper cnn-half recall10 hi"] < 0),
+     and abs(f["hyper cnn-half recall10 hi"]) < 0.002),
+    ("Results, hyperparameters: with 100 trees the forest flags resolvably more patches for the target recall",
+     lambda f: f["hyper rf-trees100 flagged lo"] > 0),
     ("Results, hyperparameters: only the depth-limited forest falls to logistic regression's level in recall at 10% "
      "flagged (within one point of the reference; every other forest variant is more than one point above it)",
      lambda f: abs(f["hyper rf-depth12 recall10"] - f["logreg recall10"]) < 0.01
@@ -1497,7 +1500,10 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
                     "co-occurrence). The CNN reads pixels and is timed in PyTorch on the same single thread. Size "
                     "counts 4 bytes per stored number for logistic regression and the CNN, and 16 bytes per tree "
                     "node for the forests. Recall is the cross-validated hazard recall with 10% of the patches "
-                    "flagged. These numbers rank the models by cost; they do not predict flight hardware."),
+                    "flagged. The models timed here were refitted on the training split, so a size can differ by a few "
+                    "percent from that of the last cross-validation round's model in the hyperparameter table "
+                    "(forest: 221 MB against 217 MB). These numbers rank the models by cost; they do not predict "
+                    "flight hardware."),
                 figure("recall_vs_compute", "Hazard recall at 10% of patches flagged against latency and size."))
     if macros.has("TestEvaluatedOn"):
         section("Expert test sets",

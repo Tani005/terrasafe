@@ -140,7 +140,7 @@ Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: 
 
 ## Size and speed
 
-One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). The CNN reads pixels and is timed in PyTorch on the same single thread. Size counts 4 bytes per stored number for logistic regression and the CNN, and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. These numbers rank the models by cost; they do not predict flight hardware.
+One thread of a laptop (Apple M4), scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time. Extracting all 42 features takes 1.3 ms per patch; a model that uses fewer feature groups is charged for those only (fast features: histogram, moments and co-occurrence). The CNN reads pixels and is timed in PyTorch on the same single thread. Size counts 4 bytes per stored number for logistic regression and the CNN, and 16 bytes per tree node for the forests. Recall is the cross-validated hazard recall with 10% of the patches flagged. The models timed here were refitted on the training split, so a size can differ by a few percent from that of the last cross-validation round's model in the hyperparameter table (forest: 221 MB against 217 MB). These numbers rank the models by cost; they do not predict flight hardware.
 
 | Model | Inputs | Size | Milliseconds per frame: Features | Milliseconds per frame: Classifier | Milliseconds per frame: Total | Recall (%) |
 |---|---|---|---|---|---|---|
