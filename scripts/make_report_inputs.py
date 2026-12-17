@@ -134,16 +134,22 @@ CLAIMS = [
     # -- forward check
     ("Results, forward check: every model falls short of the target",
      lambda f: all(f[f"{m} forward recall"] < f["target"] for m in MODELS_IN_TEXT)),
-    ("Results, forward check: under cross-validation the same windows fall short of the target too, for every model",
-     lambda f: all(f[f"{m} cv recall on forward windows"] < f["target"] for m in MODELS_IN_TEXT)),
+    ("Results, forward check: most of the shortfall belongs to that stretch of terrain (under cross-validation the "
+     "same windows fall short of the target by more than half of the forward shortfall, for every model)",
+     lambda f: all(f["target"] - f[f"{m} cv recall on forward windows"] > 0.5 * (f["target"] - f[f"{m} forward recall"])
+                   for m in MODELS_IN_TEXT)),
+    ("Results, forward check: on those windows the cross-validated thresholds flag fewer patches than the forward "
+     "ones, for every model",
+     lambda f: all(f[f"{m} cv flagged on forward windows"] < f[f"{m} forward flagged"] for m in MODELS_IN_TEXT)),
     ("Results, forward check: at an equal budget the forward models are level or behind (none more than one point "
      "ahead of its cross-validated counterpart in recall with 10% of those patches flagged)",
      lambda f: all(f[f"{m} forward recall10"] <= f[f"{m} cv recall10 on forward windows"] + 0.01
                    for m in MODELS_IN_TEXT)),
-    ("Introduction, Results, Conclusion: on the windows of the forward check the CNN shows no lead in recall at 10% "
-     "flagged under either protocol (not more than one point ahead of logistic regression)",
-     lambda f: f["cnn forward recall10"] <= f["logreg forward recall10"] + 0.01
-     and f["cnn cv recall10 on forward windows"] <= f["logreg cv recall10 on forward windows"] + 0.01),
+    ("Introduction, Results, Conclusion: on the windows of the forward check the CNN shows no lead in recall at 5%, "
+     "10% or 20% flagged under either protocol (never more than one point ahead of logistic regression)",
+     lambda f: all(f[f"cnn forward recall{b}"] <= f[f"logreg forward recall{b}"] + 0.01
+                   and f[f"cnn cv recall{b} on forward windows"] <= f[f"logreg cv recall{b} on forward windows"] + 0.01
+                   for b in (5, 10, 20))),
     ("Results, forward check: to reach the target recall on those windows the CNN would have to flag more patches "
      "than logistic regression, under either protocol",
      lambda f: f["cnn forward tuned flagged"] > f["logreg forward tuned flagged"]
@@ -155,11 +161,11 @@ CLAIMS = [
     # -- scene overlap, validation split
     ("Results, scene overlap: dropping shared-stop patches moves transferred recall by less than half a point",
      lambda f: all(abs(f[f"{m} recall"] - f[f"{m} strict recall"]) < 0.005 for m in MODELS_IN_TEXT)),
-    ("Results, validation: validation AUPRC is below the cross-validated AUPRC for every model",
-     lambda f: all(f[f"{m} val auprc"] < f[f"{m} auprc"] for m in MODELS_IN_TEXT)),
-    ("Results, validation: at 10% flagged validation is level or flattering (no model more than one point lower "
-     "there than pooled)",
-     lambda f: all(f[f"{m} val recall10"] > f[f"{m} recall10"] - 0.01 for m in MODELS_IN_TEXT)),
+    ("Results, Conclusion: AUPRC on the validation split is well below its cross-validated value (under 85% of it), "
+     "for every model",
+     lambda f: all(f[f"{m} val auprc"] < 0.85 * f[f"{m} auprc"] for m in MODELS_IN_TEXT)),
+    ("Results, validation: recall at 10% flagged is not lower on the validation split than pooled, for every model",
+     lambda f: all(f[f"{m} val recall10"] >= f[f"{m} recall10"] for m in MODELS_IN_TEXT)),
     # -- hazard rule
     ("Results, hazard rule: the training rule moves recall at 10% flagged by less than two points, for every model",
      lambda f: all(f[f"{m} train-rule spread"] < 0.02 for m in MODELS_IN_TEXT)),
@@ -717,8 +723,7 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
             macros.add(f"{tag}ValRecallAtTen", percent(budget(scored, 0.10)["recall"], 0))
             macros.add(f"{tag}ValStrictRecallAtTen", percent(budget(strict, 0.10)["recall"], 0))
             macros.add(f"{tag}ValTunedPrecision", percent(tuned["precision"], 1))
-            FACTS.update({f"{name} val tuned precision": tuned["precision"],
-                          f"{name} val recall10": budget(scored, 0.10)["recall"]})
+            FACTS[f"{name} val recall10"] = budget(scored, 0.10)["recall"]
             macros.add(f"{tag}ValTunedFlagged", percent(tuned["alert_rate"], 0))
             macros.add(f"{tag}ValStrictTunedFlagged", percent(strict["tuned"][0]["alert_rate"], 0))
 
@@ -726,7 +731,8 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
         tag, scored = MODEL_MACRO[name], result["eval"]
         moved = scored["transferred"]
         FACTS.update({f"{name} forward recall": moved["recall"], f"{name} forward auprc": scored["hazard_curve"]["auprc"],
-                      f"{name} forward recall10": budget(scored, 0.10)["recall"]})
+                      f"{name} forward flagged": moved["alert_rate"]})
+        FACTS.update({f"{name} forward recall{100 * rate:.0f}": budget(scored, rate)["recall"] for rate in BUDGET_MACRO})
         macros.add(f"{tag}ForwardRecall", percent(moved["recall"], 0))
         macros.add(f"{tag}ForwardFlagged", percent(moved["alert_rate"], 0))
         macros.add(f"{tag}ForwardAuprc", decimal(scored["hazard_curve"]["auprc"]))
@@ -749,6 +755,7 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
                 recall = 1 - sum(w["missed"] for w in late) / hazard
                 flagged = sum(w["flagged_share"] * w["n"] for w in late) / sum(w["n"] for w in late)
                 FACTS[f"{name} cv recall on forward windows"] = recall
+                FACTS[f"{name} cv flagged on forward windows"] = flagged
                 macros.add(f"{MODEL_MACRO[name]}CvRecallOnForwardWindows", percent(recall, 0),
                            "cross-validated recall on the windows the forward check scores")
                 macros.add(f"{MODEL_MACRO[name]}CvFlaggedOnForwardWindows", percent(flagged, 0),
@@ -762,6 +769,9 @@ def classical_inputs(results: Path, macros: Macros, out: Path) -> None:
                                      f"{[low, high]}: rerun scripts/score_windows.py")
                 at_ten = next(b["recall"] for b in late_scores["scored"]["budgets"] if abs(b["alert_rate"] - 0.10) < 1e-9)
                 FACTS[f"{name} cv recall10 on forward windows"] = at_ten
+                for rate in BUDGET_MACRO:
+                    FACTS[f"{name} cv recall{100 * rate:.0f} on forward windows"] = next(
+                        b["recall"] for b in late_scores["scored"]["budgets"] if abs(b["alert_rate"] - rate) < 1e-9)
                 FACTS[f"{name} cv tuned flagged on forward windows"] = late_scores["scored"]["flagged_share_for_target"]
                 macros.add(f"{MODEL_MACRO[name]}CvRecallAtTenOnForwardWindows", percent(at_ten, 0),
                            "cross-validated recall with 10% of the patches of those windows flagged")
