@@ -21,8 +21,8 @@ script can be run at any stage of the project. What each figure needs:
 
 Result files are recognized by their content, not by their folder, so a CNN
 result saved in the same form as the classical ones is picked up as well. The
-one exception is a folder named ablations/, which holds variants of the same
-models and is left out of the figures.
+exceptions are the folders named ablations/ and hyperparameters/, which hold
+variants of the same models and are left out of the figures.
 """
 from __future__ import annotations
 
@@ -65,6 +65,9 @@ def report_order(result: dict) -> tuple:
     return protocol != "split", protocol, models.index(name) if name in models else len(models), name
 
 
+VARIANT_FOLDERS = {"ablations", "hyperparameters"}
+
+
 def load_results(results_dir: Path) -> tuple[list[dict], list[dict]]:
     """Model runs and sensitivity runs among the JSON files under ``results_dir``, in ``report_order``.
 
@@ -74,7 +77,7 @@ def load_results(results_dir: Path) -> tuple[list[dict], list[dict]]:
     """
     runs, sensitivity = {}, {}
     for path in sorted(results_dir.rglob("*.json")):
-        if "ablations" in path.relative_to(results_dir).parts:  # variants of one model; they have their own table
+        if VARIANT_FOLDERS & set(path.relative_to(results_dir).parts):  # variants of one model; they have their own tables
             continue
         try:
             result = metrics.load_json(path)

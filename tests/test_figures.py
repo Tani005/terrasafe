@@ -693,6 +693,8 @@ def test_cli_builds_the_figures_of_every_result_it_finds(evals, cv_results, sens
     metrics.save_json(cv_results[2], results / "cnn" / "cnn__cv5.json")  # found by content, wherever it is saved
     metrics.save_json(split_result("rf", evals["cnn"]), results / "an_older_run" / "rf__split.json")  # a second rf
     metrics.save_json(split_result("rf-compact", evals["cnn"]), results / "ablations" / "rf-compact__split.json")
+    # a variant of the hyperparameter study is not a fourth model of the figures
+    metrics.save_json(dict(cv_results[1], name="rf-leaf50"), results / "hyperparameters" / "rf-leaf50__cv5.json")
     metrics.save_json(sensitivity_results[1], results / "sensitivity" / "rf__sensitivity.json")
     pd.DataFrame({"model": ["rf"], "recall_at_10": [0.8], "latency_ms": [2.0], "size_bytes": [5e6]}).to_csv(
         results / "recall_vs_compute.csv", index=False)
