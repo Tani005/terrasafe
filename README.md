@@ -223,13 +223,14 @@ python scripts/train_cnn.py --protocol cv       # also --protocol split and --pr
 python scripts/compare_models.py rf cnn --out results/cnn
 python scripts/benchmark_cnn.py                 # parameters, multiply-accumulates, single-thread latency
 python scripts/run_cnn_sensitivity.py           # the 10% / 20% / 30% hazard rule: 15 trainings
+python scripts/run_hyperparameters.py           # one setting of each model changed at a time: 13 variants, same cross-validation
 python scripts/evaluate_test.py                 # the one evaluation on the expert test sets; refuses to run twice
 ```
 
 `src/cnn.py` is a compact CNN on raw pixels behind the same `fit` / `predict_proba` interface as the classical models, so it goes through the same folds, transferred thresholds, bootstrap and paired comparisons. It needs PyTorch (`pip install torch`) and the pixel file `artifacts/cache/pixels.npy` (9.9 GB, written once by the first run).
 
 - **Architecture.** Four blocks of 3x3 convolution, batch normalization and ReLU with 32, 64, 128 and 128 channels. The first convolution has stride 2 and each later block starts with 2x2 max pooling; then a global average and one linear layer. 241,124 parameters, 241,828 stored numbers with the batch-normalization statistics (967 kB), 48.4 million multiply-accumulates per patch.
-- **Training.** From scratch for 8 epochs: AdamW (weight decay 1e-4) with a one-cycle learning rate that peaks at 2e-3, batches of 256, each batch mirrored left to right with probability one half. Hazard patches are drawn 5 times as often as the others, and the loss weights each class by the inverse square root of its frequency under that sampling. A network is fitted on every hazard patch and at most 20 other patches per image (about 240,000 patches per fold) and scored on all patches of its held-out fold. This is the first configuration trained in full. It was not tuned.
+- **Training.** From scratch for 8 epochs: AdamW (weight decay 1e-4) with a one-cycle learning rate that peaks at 2e-3, batches of 256, each batch mirrored left to right with probability one half. Hazard patches are drawn 5 times as often as the others, and the loss weights each class by the inverse square root of its frequency under that sampling. A network is fitted on every hazard patch and at most 20 other patches per image (about 240,000 patches per fold) and scored on all patches of its held-out fold. This is the first configuration trained in full. It was not tuned; the hyperparameter study (`make hyperparameters`, results in `results/README.md`) changes its width and its learning rate.
 
 ### Results with all three models
 
@@ -286,14 +287,16 @@ make data          # 5.6 GB slice of AI4Mars, about 10 minutes
 make all           # dataset, audit, classical models, variants, sensitivity, timing, figures, report: about an hour on 10 cores
 make cnn           # the CNN: validation split, cross-validation, forward check, a second seed, comparisons, timing (8 trainings)
 make cnn-sensitivity   # the CNN under the 10% / 20% / 30% hazard rule (15 trainings)
+make hyperparameters   # one setting of each model changed at a time (11 classical variants, 10 CNN trainings)
 ```
 
 - `make all` leaves the CNN out, because it needs PyTorch and a GPU to finish in reasonable time; its results are in git, so figures and report build without it. `make test-set` is the one evaluation on the expert test sets. Its results go into git, and it refuses to run a second time.
 
 - `make` calls `python3`; pass `PY=python` where the interpreter has that name. The data folder is `$TERRASAFE_DATA` if set, else `ai4mars_data/`.
-- `make report` compiles the PDF with tectonic (`brew install tectonic`, or `conda install -c conda-forge tectonic`). Any LaTeX does: `cd report && pdflatex main.tex`.
+- `make report` compiles the PDF with tectonic (`brew install tectonic`, or `conda install -c conda-forge tectonic`). Any LaTeX does, run twice so that the cross-references resolve: `cd report && pdflatex main.tex && pdflatex main.tex`.
 - On Windows the Makefile needs Git Bash or WSL; the python commands it runs work anywhere.
 - Rerunning a model on another machine rewrites its result files with that machine's numbers (timings at least). To try something without touching the committed results, give the run a `--tag` and `--out` of its own.
+- `make all` times the classical models on your machine, and `make report` then checks the sentences of the report against the new numbers. It stops with `NO LONGER HOLDS` (exit status 2) when one of them is not true on your hardware, for example that the CNN takes about as long per frame as extracting the features (the CNN's timing in git is from an Apple M4). The numbers and tables are written before that check. To build the PDF with our timings: `git checkout results/compute results/recall_vs_compute.csv && make report`. To build it with yours: `python3 scripts/make_report_inputs.py --allow-stale-claims && cd report && tectonic main.tex`.
 
 Everything that takes long is cached or saved: the patch dataset, all results and the reference predictions are in git; features and pixel arrays are cached under `artifacts/cache/` (gitignored).
 
@@ -329,3 +332,4 @@ notebooks/quickstart.ipynb              guided tour
 - [x] CNN efficiency (parameters, multiply-accumulates, latency measured the same way): `results/compute/cnn.json`
 - [x] Evaluate once on the expert test set, at the end: Curiosity and MER hazard results separately, as counts: done on Dec 16, 2026, `results/test/`
 - [x] Report: CNN sections, final numbers, conclusion: `report/main.pdf`
+- [x] Effect of the hyperparameters, under the same cross-validation: `scripts/run_hyperparameters.py`, `results/hyperparameters/`
