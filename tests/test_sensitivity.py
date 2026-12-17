@@ -433,8 +433,9 @@ def test_cli_wiring_with_stand_in_modules(tiny, tiny_artifacts, tmp_path, monkey
         monkeypatch.setitem(sys.modules, name, module)
     cli, out, cache = load_script(), tmp_path / "results", tmp_path / "cache" / "features.npy"
     code = cli.main(["--artifacts", str(tiny_artifacts), "--data", "unused", "--features-cache", str(cache),
-                     "--models", "logreg", "--level", "tier", "--cap-per-image", "2", "--max-fit-rows", "60",
-                     "--set", "C=0.5", "--set", "max_iter=400", "--n-boot", "20", "--jobs", "1", "--out", str(out)])
+                     "--models", "logreg", "--protocol", "split", "--level", "tier", "--cap-per-image", "2",
+                     "--max-fit-rows", "60", "--set", "C=0.5", "--set", "max_iter=400", "--n-boot", "20", "--jobs", "1",
+                     "--out", str(out)])
     assert code == 0
     result = m.load_json(out / "logreg__sensitivity.json")
     assert (result["name"], result["level"], len(result["cells"])) == ("logreg", "tier", 9)
@@ -451,9 +452,20 @@ def test_cli_wiring_with_stand_in_modules(tiny, tiny_artifacts, tmp_path, monkey
     printed = capsys.readouterr().out
     assert "n_changed" in printed and "tuned_precision" in printed and "logreg__sensitivity.json" in printed
 
+    # A run with other settings does not take the place of the grid that is there, unless it is told to.
+    other = ["--artifacts", str(tiny_artifacts), "--features-cache", str(cache), "--protocol", "split",
+             "--cap-per-image", "2", "--n-boot", "0", "--out", str(out)]
+    before = (out / "logreg__sensitivity.json").read_bytes()
+    with pytest.raises(SystemExit):
+        cli.main(other)
+    assert "holds a result with other settings (level, params, fit_selection)" in capsys.readouterr().err
+    assert (out / "logreg__sensitivity.json").read_bytes() == before
+
     # no --models: every model of classical.MODELS; no row limit: the capped rows of each threshold as they are
-    assert cli.main(["--artifacts", str(tiny_artifacts), "--features-cache", str(cache), "--cap-per-image", "2",
-                     "--n-boot", "0", "--out", str(out)]) == 0
+    assert cli.main([*other, "--tag", "capped"]) == 0
+    assert m.load_json(out / "logreg-capped__sensitivity.json")["name"] == "logreg-capped"
+    assert (out / "logreg__sensitivity.json").read_bytes() == before
+    assert cli.main([*other, "--overwrite"]) == 0
     train = rows_of(index, "train")
     for fit, t in zip(m.load_json(out / "logreg__sensitivity.json")["fits"], THRESHOLDS):
         relabeled = index.assign(label=pi.relabel(index, t))
@@ -477,8 +489,8 @@ def test_cli_end_to_end_on_the_tiny_dataset(tiny_data, tiny_artifacts, tmp_path,
     out = tmp_path / "results"
     code = load_script().main(["--artifacts", str(tiny_artifacts), "--data", str(tiny_data.root),
                                "--features-cache", str(tmp_path / "features.npy"), "--models", "logreg", "rf",
-                               "--set", "n_estimators=20", "--cap-per-image", "4", "--n-boot", "0", "--jobs", "1",
-                               "--out", str(out)])
+                               "--protocol", "split", "--set", "n_estimators=20", "--cap-per-image", "4",
+                               "--n-boot", "0", "--jobs", "1", "--out", str(out)])
     assert code == 0
     index = pi.load_index(tiny_artifacts)[0]
     train, val = rows_of(index, "train"), rows_of(index, "val")
@@ -501,8 +513,8 @@ def test_grid_diagonal_is_the_train_classical_run_at_that_threshold(tiny_data, t
     real_modules_or_skip()
     train_classical = load_script("train_classical")
     flags = ["--artifacts", str(tiny_artifacts), "--data", str(tiny_data.root),
-             "--features-cache", str(tmp_path / "features.npy"), "--models", "logreg", "--cap-per-image", "3",
-             "--max-fit-rows", "80", "--n-boot", "20", "--jobs", "1"]
+             "--features-cache", str(tmp_path / "features.npy"), "--models", "logreg", "--protocol", "split",
+             "--cap-per-image", "3", "--max-fit-rows", "80", "--n-boot", "20", "--jobs", "1"]
     assert load_script().main([*flags, "--out", str(tmp_path / "sensitivity")]) == 0
     grid = m.load_json(tmp_path / "sensitivity" / "logreg__sensitivity.json")
     assert [fit["n_fit"] for fit in grid["fits"]] == [80, 80, 80]  # both the cap and the row limit were in play
@@ -514,3 +526,31 @@ def test_grid_diagonal_is_the_train_classical_run_at_that_threshold(tiny_data, t
         assert fit["counts"] == single["counts"]["fit"]
         (cell,) = [c for c in grid["cells"] if c["train_threshold"] == c["eval_threshold"] == t]
         assert {key: cell["eval"][key] for key in scored_alike} == {key: single["eval"][key] for key in scored_alike}
+
+
+def test_scores_that_are_not_probabilities_are_refused(tiny):
+    index, _ = tiny
+    logits = lambda fit, y, rows: np.tile([2.0, -1.0, 0.5, 0.1], (len(rows), 1))  # noqa: E731
+    with pytest.raises(ValueError, match="fit_predict must return probabilities"):
+        sens.run_sensitivity(logits, index)
+    half = lambda fit, y, rows: np.full((len(rows), 4), 0.125)  # noqa: E731
+    with pytest.raises(ValueError, match="summing to 1"):
+        sens.run_sensitivity(half, index)
+
+
+def test_save_result_keeps_a_grid_made_with_other_settings(tiny, tmp_path):
+    index, X = tiny
+    grid = sens.run_sensitivity(LogregFitPredict(X), index, n_boot=0, name="logreg")
+    grid.update(params={}, n_features=int(X.shape[1]), fit_selection={"cap_per_image": None, "max_fit_rows": None})
+    path = sens.save_result(grid, tmp_path)
+    assert path.name == "logreg__sensitivity.json" and sens.save_result(grid, tmp_path) == path  # a rerun may replace it
+    cross_validated = sens.run_sensitivity(LogregFitPredict(X), index, protocol="cv", n_boot=0, name="logreg")
+    cross_validated.update(params={}, n_features=int(X.shape[1]),
+                           fit_selection={"cap_per_image": None, "max_fit_rows": None})
+    with pytest.raises(FileExistsError, match=r"other settings \(protocol\)"):
+        sens.save_result(cross_validated, tmp_path)
+    assert m.load_json(path)["protocol"] == "split"
+    assert sens.save_result(cross_validated, tmp_path, overwrite=True) == path
+    assert m.load_json(path)["protocol"] == "cv5"
+    with pytest.raises(ValueError, match="file name"):
+        sens.save_result({**grid, "name": "runs/logreg"}, tmp_path)

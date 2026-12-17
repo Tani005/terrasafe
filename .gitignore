@@ -226,3 +226,10 @@ ai4mars_data/
 
 # TerraSafe: large derived arrays (features, pixel tiles) are rebuilt locally
 artifacts/cache/
+
+# Held-out predictions of the models themselves (logreg, rf, cnn) are tracked, so that any model can be
+# compared with them on the same resampled windows. Those of tagged variants are rebuilt by `make variants`.
+results/predictions/*-*__*.npz
+
+# macOS folder metadata
+.DS_Store

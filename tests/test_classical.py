@@ -749,6 +749,16 @@ def feature_modules(monkeypatch):
     store, features = types.ModuleType("patch_store"), types.ModuleType("features")
     store.compute_features, store.cap_per_image = compute_features, cap_per_image
     features.extract_features, features.FEATURE_NAMES = extract_features, [f"synthetic_{i}" for i in range(6)]
+    features.FEATURE_GROUPS = {"first": features.FEATURE_NAMES[:2], "second": features.FEATURE_NAMES[2:]}
+
+    def group_columns(*groups):
+        unknown = [group for group in groups if group not in features.FEATURE_GROUPS]
+        if unknown:
+            raise KeyError(f"unknown feature groups {unknown}")
+        return np.array([i for i, name in enumerate(features.FEATURE_NAMES)
+                         if any(name in features.FEATURE_GROUPS[group] for group in groups)])
+
+    features.group_columns = group_columns
     monkeypatch.setitem(sys.modules, "patch_store", store)
     monkeypatch.setitem(sys.modules, "features", features)
     return calls
@@ -803,18 +813,26 @@ def test_cli_end_to_end_from_a_feature_cache(data, tiny_artifacts, feature_modul
     assert result["counts"] == {"fit": labels.tier_counts(y_tier[fit_rows]),
                                 "eval": labels.tier_counts(y_tier[rows(index, "train", "val")])}
 
+    # A run with other settings does not take the place of the result that is there.
+    variant = common + ["--models", "logreg", "--hazard-threshold", "0.1", "--cap-per-image", "1"]
+    before = (out / "logreg__split.json").read_bytes()
+    with pytest.raises(SystemExit):
+        cli.main(variant)
+    assert "holds a result with other settings (hazard_threshold, params, fit_selection)" in capsys.readouterr().err
+    assert (out / "logreg__split.json").read_bytes() == before
+
     # The cap keeps every hazard patch at the threshold in use (0.1 here), not at the saved 0.2.
-    assert cli.main(common + ["--models", "logreg", "--hazard-threshold", "0.1", "--cap-per-image", "1"]) == 0
+    assert cli.main(variant + ["--tag", "capped"]) == 0
     capsys.readouterr()
-    result = metrics.load_json(out / "logreg__split.json")
+    result = metrics.load_json(out / "logreg-capped__split.json")
     train = index[index["split"] == "train"]
     hazard_at_10 = int((patch_index.relabel(train, 0.1) == labels.HAZARD).sum())
     assert result["counts"]["fit"]["hazard"] == hazard_at_10 > int((train["label"] == labels.HAZARD).sum())
     others = result["counts"]["fit"]["safe"] + result["counts"]["fit"]["caution"]
     assert 0 < others <= train["image_id"].nunique()
 
-    # A quick run on a subset: the rows are drawn from the training split only.
-    assert cli.main(common + ["--models", "logreg", "--max-fit-rows", "50"]) == 0
+    # A quick run on a subset, told to replace the result: the rows are drawn from the training split only.
+    assert cli.main(common + ["--models", "logreg", "--max-fit-rows", "50", "--overwrite"]) == 0
     assert "fitting on 50 selected rows of train" in capsys.readouterr().out.splitlines()[0]
     assert sum(metrics.load_json(out / "logreg__split.json")["counts"]["fit"].values()) == 50
 
@@ -900,3 +918,116 @@ def test_cli_helpers(data):
     assert len(drawn) == 4 and set(drawn) <= set(range(6)) and drawn.tolist() == sorted(drawn)
     assert drawn.tolist() == cli.choose_fit_rows(index, ("train",), max_rows=4).tolist()
     assert cli.choose_fit_rows(index, ("train",), max_rows=100).tolist() == list(range(6))
+
+
+def test_save_result_keeps_a_result_made_with_other_settings(tmp_path):
+    base = {"name": "logreg", "protocol": "split", "level": "terrain", "hazard_threshold": 0.2, "target_recall": 0.95,
+            "params": {}, "n_features": 42, "fit_selection": {"cap_per_image": None}, "eval": {"n": 10}}
+    path = classical.save_result(base, tmp_path)
+    # a rerun with the same settings replaces the file, whatever its numbers are
+    assert classical.save_result({**base, "eval": {"n": 11}}, tmp_path) == path
+    assert metrics.load_json(path)["eval"] == {"n": 11}
+    quick = {**base, "fit_selection": {"cap_per_image": 20}, "params": {"C": 0.5}, "eval": {"n": 12}}
+    with pytest.raises(FileExistsError, match=r"other settings \(params, fit_selection\).*--tag"):
+        classical.save_result(quick, tmp_path)
+    assert metrics.load_json(path)["eval"] == {"n": 11}
+    assert classical.save_result({**quick, "name": "logreg-quick"}, tmp_path).name == "logreg-quick__split.json"
+    assert classical.save_result(quick, tmp_path, overwrite=True) == path
+    assert metrics.load_json(path)["params"] == {"C": 0.5}
+    # another protocol is another file, so it never collides
+    assert classical.save_result({**base, "protocol": "cv5"}, tmp_path).name == "logreg__cv5.json"
+
+
+def test_scores_that_are_not_probabilities_are_refused(data):
+    """A network that returns its outputs before the softmax would otherwise change every number without an error."""
+    index, X = data
+
+    class Logits(LogisticRegression):
+        def predict_proba(self, X):
+            return self.decision_function(X)
+
+    with pytest.raises(ValueError, match="must return probabilities"):
+        classical.run_split(partial(Logits, max_iter=300), X, index, name="logits", n_boot=0)
+
+
+def test_cli_refuses_a_conflicting_run_before_it_fits_anything(data, tiny_artifacts, feature_modules, tmp_path,
+                                                             monkeypatch, capsys):
+    """A refused cross-validation must leave the result and its stored predictions as they were, and cost no fit."""
+    index, X = data
+    cache = tmp_path / "cache" / "features.npy"
+    cache.parent.mkdir()
+    np.save(cache, X)
+    out, held_out = tmp_path / "results", tmp_path / "held_out"
+    common = ["--artifacts", str(tiny_artifacts), "--features-cache", str(cache), "--out", str(out), "--n-boot", "0",
+              "--predictions", str(held_out), "--models", "logreg", "--protocol", "cv"]
+    cli = load_cli()
+    assert cli.main(common + ["--jobs", "1"]) == 0
+    result, predictions = (out / "logreg__cv5.json").read_bytes(), (held_out / "logreg__cv5.npz").read_bytes()
+    stored = classical.load_predictions(held_out / "logreg__cv5.npz")
+    assert stored["settings"]["name"] == "logreg" and stored["settings"]["protocol"] == "cv5"
+    assert stored["settings"]["hazard_threshold"] == 0.2 and stored["settings"]["level"] == "terrain"
+
+    fits = []
+    real = classical.MODELS["logreg"]
+    monkeypatch.setitem(classical.MODELS, "logreg", lambda **params: fits.append(params) or real(**params))
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main(common + ["--level", "tier", "--max-fit-rows", "100"])
+    assert "other settings (level, fit_selection)" in capsys.readouterr().err
+    assert fits == []  # refused before the first fit
+    assert (out / "logreg__cv5.json").read_bytes() == result
+    assert (held_out / "logreg__cv5.npz").read_bytes() == predictions
+
+    # The number of workers and the order in which feature groups are typed are not settings.
+    assert cli.main(common + ["--jobs", "2"]) == 0 and len(fits) == 5
+    groups = list(sys.modules["features"].FEATURE_GROUPS)[:2]
+    assert cli.main(common + ["--tag", "two", "--feature-groups", *groups]) == 0
+    assert cli.main(common + ["--tag", "two", "--feature-groups", *reversed(groups)]) == 0
+    assert metrics.load_json(out / "logreg-two__cv5.json")["fit_selection"]["feature_groups"] == groups
+
+
+def test_model_footprint_of_a_model_that_cannot_be_pickled():
+    class Network:
+        n_parameters = 123456
+
+        def __init__(self):
+            self.schedule = lambda epoch: 0.1  # a lambda cannot be pickled
+
+    footprint = classical.model_footprint(Network())
+    assert footprint == {"kind": "Network", "n_parameters": 123456, "pickle_bytes": None}
+
+
+def test_rows_to_predict_are_read_only_after_the_fit(data):
+    """With a memory-mapped pixel array, fit rows and scored rows must not be in memory at the same time."""
+    index, X = data
+    log = []
+
+    class Logged(np.ndarray):
+        def __getitem__(self, item):
+            if isinstance(item, np.ndarray) and item.ndim == 1 and len(item) > 1:
+                log.append(f"read {len(item)} rows")
+            return np.asarray(super().__getitem__(item))
+
+    class Model(LogisticRegression):
+        def fit(self, X, y, sample_weight=None):
+            log.append("fit")
+            return super().fit(X, y, sample_weight=sample_weight)
+
+    classical.run_split(partial(Model, max_iter=300), X.view(Logged), index, name="logged", n_boot=0)
+    n_train, n_val = len(rows(index, "train")), len(rows(index, "val"))
+    assert log == [f"read {n_train} rows", "fit", f"read {n_val} rows"]
+
+
+def test_stored_predictions_say_which_run_they_belong_to(tmp_path):
+    predictions = {"positions": np.arange(4), "tier_proba": np.full((4, 3), 1 / 3)}
+    result = {"name": "cnn", "protocol": "cv5", "level": "terrain", "hazard_threshold": 0.2, "target_recall": 0.95,
+              "params": {"width": np.int64(32)}, "n_features": 128, "fit_selection": None, "eval": {"n": 4}}
+    loaded = classical.load_predictions(classical.save_predictions(predictions, tmp_path / "cnn__cv5.npz", result))
+    assert loaded["settings"] == {"name": "cnn", "protocol": "cv5", "level": "terrain", "hazard_threshold": 0.2,
+                                  "target_recall": 0.95, "params": {"width": 32}, "n_features": 128,
+                                  "fit_selection": None}
+    assert np.array_equal(loaded["positions"], predictions["positions"])
+    bare = classical.load_predictions(classical.save_predictions(predictions, tmp_path / "bare.npz"))
+    assert bare["settings"] == {} and np.array_equal(bare["tier_proba"], predictions["tier_proba"])
+    np.savez_compressed(tmp_path / "old.npz", **predictions)  # a file written before settings were stored
+    assert classical.load_predictions(tmp_path / "old.npz")["settings"] == {}

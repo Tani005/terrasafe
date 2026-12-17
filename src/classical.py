@@ -34,13 +34,20 @@ that reads pixels. Anything with ``fit``, ``predict_proba`` and ``classes_``
 can be run through the same protocols, which is how the CNN is meant to plug
 in. Rows are addressed by position, never by ``patch_id``.
 
-Timings (``fit_seconds``, ``predict_seconds``) are wall-clock times of the
-classifier alone, on features that are already computed. The logistic
-regression is fitted on one thread; the forest uses as many cores as its
-``n_jobs`` allows. Feature extraction is timed separately.
+Timings (``fit_seconds``, ``predict_seconds``, ``predict_ms_per_1k``) are
+wall-clock times of the classifier alone, on features that are already
+computed and in whole batches. The logistic regression is fitted on one
+thread; the forest fits and predicts on as many cores as its ``n_jobs``
+allows. They are not the single-thread latency per frame, which
+scripts/benchmark_classical.py measures, feature extraction included.
+
+``X`` may be a memory map. Each fit reads its rows into memory, and so does
+each prediction, one after the other: the peak is the larger of the two
+copies, not the whole array.
 """
 from __future__ import annotations
 
+import json
 import math
 import pickle
 import time
@@ -131,7 +138,7 @@ def predict_proba_aligned(model, X, n_classes: int) -> np.ndarray:
     was missing from the fit rows gets probability zero here, so the columns
     always line up with the class ids.
     """
-    proba = np.asarray(model.predict_proba(X), dtype=np.float64)
+    proba = metrics.check_probabilities(model.predict_proba(X), "predict_proba")
     classes = np.asarray(model.classes_)
     if not np.issubdtype(classes.dtype, np.integer) or classes.min() < 0 or classes.max() >= n_classes:
         raise ValueError(f"model classes {classes.tolist()} are not class ids in 0..{n_classes - 1}")
@@ -165,8 +172,11 @@ def model_footprint(model) -> dict:
       four classes (more classes widen the record to 4 bytes per class).
       scikit-learn 1.6 itself keeps 64 bytes per node plus 8 bytes per class.
 
-    ``pickle_bytes`` is the size of the model as scikit-learn pickles it. Other
-    estimators get their class name as ``kind`` and ``pickle_bytes`` only.
+    ``pickle_bytes`` is the size of the model as scikit-learn pickles it, or
+    None for a model that cannot be pickled (a wrapper that holds a lambda or
+    an open handle, say): the size is a detail and must not cost a finished
+    run. Other estimators get their class name as ``kind``, ``pickle_bytes``
+    and, if the model has an ``n_parameters`` attribute, that number.
     """
     final = model[-1] if isinstance(model, Pipeline) else model
     if isinstance(final, (LogisticRegression, RandomForestClassifier)):
@@ -191,9 +201,14 @@ def model_footprint(model) -> dict:
         }
     else:
         out = {"kind": type(final).__name__}
+        if isinstance(getattr(model, "n_parameters", None), (int, np.integer)):
+            out["n_parameters"] = int(model.n_parameters)
     counter = _ByteCounter()
-    pickle.dump(model, counter, protocol=pickle.HIGHEST_PROTOCOL)
-    out["pickle_bytes"] = counter.n
+    try:
+        pickle.dump(model, counter, protocol=pickle.HIGHEST_PROTOCOL)
+        out["pickle_bytes"] = counter.n
+    except Exception:  # pickle raises whatever the object's own __reduce__ raises
+        out["pickle_bytes"] = None
     return out
 
 
@@ -249,12 +264,18 @@ def _to_tiers(proba: np.ndarray, level: str) -> np.ndarray:
 
 
 def _fit_predict(model_factory: Callable, X, y, fit_pos, predict_pos, n_classes: int):
-    """Fit a fresh model on ``fit_pos`` and predict ``predict_pos``, timing both steps."""
-    X_fit, y_fit, X_predict = X[fit_pos], y[fit_pos], X[predict_pos]
+    """Fit a fresh model on ``fit_pos`` and predict ``predict_pos``, timing both steps.
+
+    The rows to predict are read only after the fit rows have been released, so
+    that a memory-mapped pixel array never has both copies in memory at once.
+    """
     model = model_factory()
+    X_fit, y_fit = X[fit_pos], y[fit_pos]
     start = time.perf_counter()
     model.fit(X_fit, y_fit)
     fit_seconds = time.perf_counter() - start
+    del X_fit
+    X_predict = X[predict_pos]
     start = time.perf_counter()
     proba = predict_proba_aligned(model, X_predict, n_classes)
     predict_seconds = time.perf_counter() - start
@@ -709,17 +730,25 @@ def run_forward(
     }
 
 
-def save_predictions(predictions: dict, path) -> Path:
-    """Store held-out tier probabilities with the index positions they belong to (``.npz``)."""
+def save_predictions(predictions: dict, path, result: dict | None = None) -> Path:
+    """Store held-out tier probabilities with the index positions they belong to (``.npz``).
+
+    With ``result`` (the run they come from), its name, protocol and settings
+    are stored too, so that the file says which experiment it belongs to.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, positions=predictions["positions"], tier_proba=predictions["tier_proba"])
+    described = {} if result is None else {key: result.get(key) for key in ("name", "protocol", *RESULT_SETTINGS)}
+    np.savez_compressed(path, positions=predictions["positions"], tier_proba=predictions["tier_proba"],
+                        settings=np.array(json.dumps(metrics.to_jsonable(described))))
     return path
 
 
 def load_predictions(path) -> dict:
+    """Positions and tier probabilities of ``save_predictions``, and under ``settings`` what was stored with them."""
     with np.load(path) as stored:
-        return {"positions": stored["positions"], "tier_proba": stored["tier_proba"]}
+        settings = json.loads(str(stored["settings"])) if "settings" in stored.files else {}
+        return {"positions": stored["positions"], "tier_proba": stored["tier_proba"], "settings": settings}
 
 
 def compare_models(index: pd.DataFrame, predictions_a: dict, predictions_b: dict, *,
@@ -739,12 +768,30 @@ def compare_models(index: pd.DataFrame, predictions_a: dict, predictions_b: dict
                            target_recalls=(target_recall,), n_boot=n_boot, seed=seed)
 
 
-def save_result(result: dict, out_dir) -> Path:
-    """Write one result as ``<out_dir>/<name>__<protocol>.json``."""
+# What makes two results of one model and protocol different experiments.
+RESULT_SETTINGS = ("level", "hazard_threshold", "target_recall", "params", "n_features", "fit_selection")
+
+
+def result_path(out_dir, name: str, protocol: str) -> Path:
+    """Where ``save_result`` puts the result of ``name`` under ``protocol`` ("split", "cv5", "forward")."""
+    return Path(out_dir) / f"{name}__{protocol}.json"
+
+
+def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
+    """Write one result as ``<out_dir>/<name>__<protocol>.json``.
+
+    A file that is already there is replaced by a rerun with the same settings.
+    If its settings differ (label level, hazard threshold, model parameters,
+    features, the rows fitted on), this raises FileExistsError unless
+    ``overwrite`` is set, so that a quick or variant run cannot silently take
+    the place of a reference result. Give such a run its own name.
+    """
     name = str(result["name"])
     if not name or "/" in name or "\\" in name:
         raise ValueError(f"result name {name!r} cannot be used as a file name")
-    return metrics.save_json(result, Path(out_dir) / f"{name}__{result['protocol']}.json")
+    path = result_path(out_dir, name, result["protocol"])
+    metrics.refuse_other_settings(path, result, RESULT_SETTINGS, overwrite=overwrite)
+    return metrics.save_json(result, path)
 
 
 def load_results(out_dir) -> list[dict]:

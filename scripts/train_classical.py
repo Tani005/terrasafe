@@ -137,9 +137,11 @@ def main(argv=None) -> int:
                         help="share of a patch's labeled pixels that must be big rock for it to be hazard")
     parser.add_argument("--out", default="results/classical", help="folder for the result files")
     parser.add_argument("--tag", default=None, help="appended to the model name in file names, to keep variants apart")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="replace an existing result file even if it was made with other settings")
     parser.add_argument("--feature-groups", nargs="+", default=None, metavar="GROUP",
                         help="use only these feature groups (histogram, moments, gradient, lbp, glcm)")
-    parser.add_argument("--predictions", default="artifacts/cache/predictions",
+    parser.add_argument("--predictions", default="results/predictions",
                         help="folder for the held-out predictions of a cross-validation run")
     parser.add_argument("--cap-per-image", type=int, default=None, metavar="N",
                         help="fit on every hazard patch plus at most N other patches per image")
@@ -185,6 +187,8 @@ def main(argv=None) -> int:
             X = X[:, features.group_columns(*args.feature_groups)]
         except (KeyError, ValueError) as error:
             parser.error(f"--feature-groups: {error}")
+        # Recorded in the order of the feature matrix, so that the same columns always read the same.
+        args.feature_groups = [group for group in features.FEATURE_GROUPS if group in args.feature_groups]
 
     capped = None
     if args.cap_per_image is not None:
@@ -198,28 +202,48 @@ def main(argv=None) -> int:
           f"hazard threshold {args.hazard_threshold:g} | fitting on {n_fit} of {' + '.join(fit_splits)}", flush=True)
 
     run = {"split": classical.run_split, "cv": classical.run_cv, "forward": classical.run_forward}[args.protocol]
+    defaults = inspect.signature(run).parameters
+    protocol = f"cv{defaults['n_folds'].default}" if args.protocol == "cv" else args.protocol
+    fit_selection = {"cap_per_image": args.cap_per_image, "max_fit_rows": args.max_fit_rows,
+                     "feature_groups": args.feature_groups}
+    names = {model: model if args.tag is None else f"{model}-{args.tag}" for model in args.models}
+    params = {model: model_params(model, overrides, args.jobs) for model in args.models}
+    # Before any model is fitted: a run that would be refused at the end should not cost its fits first.
+    for model in args.models:
+        planned = dict(level=args.level, hazard_threshold=args.hazard_threshold, params=params[model],
+                       target_recall=defaults["target_recall"].default, n_features=int(X.shape[1]),
+                       fit_selection=fit_selection)
+        try:
+            metrics.refuse_other_settings(classical.result_path(args.out, names[model], protocol), planned,
+                                          classical.RESULT_SETTINGS, overwrite=args.overwrite)
+        except FileExistsError as error:
+            parser.error(str(error))
+
     held_out = {}
     for model in args.models:
-        params = model_params(model, overrides, args.jobs)
-        name = model if args.tag is None else f"{model}-{args.tag}"
+        name = names[model]
         settings = dict(name=name, level=args.level, hazard_threshold=args.hazard_threshold,
-                        fit_positions=fit_positions, n_boot=args.n_boot, params=params)
+                        fit_positions=fit_positions, n_boot=args.n_boot, params=params[model])
+        factory = partial(classical.MODELS[model], **params[model])
         if args.protocol == "cv":
-            result, held_out[name] = run(partial(classical.MODELS[model], **params), X, index,
-                                         return_predictions=True, **settings)
-            classical.save_predictions(held_out[name], Path(args.predictions) / f"{name}__{result['protocol']}.npz")
+            result, held_out[name] = run(factory, X, index, return_predictions=True, **settings)
         else:
-            result = run(partial(classical.MODELS[model], **params), X, index, **settings)
-        result["fit_selection"] = {"cap_per_image": args.cap_per_image, "max_fit_rows": args.max_fit_rows,
-                                   "feature_groups": args.feature_groups}
-        classical.save_result(result, args.out)
+            result = run(factory, X, index, **settings)
+        result["fit_selection"] = fit_selection
+        try:
+            classical.save_result(result, args.out, overwrite=args.overwrite)
+        except FileExistsError as error:
+            parser.error(str(error))
+        if name in held_out:  # only once the result is on disk, so the two files always belong together
+            classical.save_predictions(held_out[name], Path(args.predictions) / f"{name}__{result['protocol']}.npz",
+                                       result)
         print(format_result(result), flush=True)
     names = list(held_out)
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             comparison = classical.compare_models(index, held_out[a], held_out[b],
                                                   hazard_threshold=args.hazard_threshold, n_boot=args.n_boot)
-            comparison.update(a=a, b=b, protocol="compare")
+            comparison.update(a=a, b=b, protocol="compare", hazard_threshold=args.hazard_threshold)
             metrics.save_json(comparison, Path(args.out) / f"{a}_vs_{b}__compare.json")
             print(format_comparison(a, b, comparison), flush=True)
     print(f"results in {args.out}")

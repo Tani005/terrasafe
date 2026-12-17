@@ -3,7 +3,7 @@
 Lightweight hazard classification (safe/caution/hazard) for Mars rovers using NASA's AI4Mars dataset (Curiosity Navcam subset). Recall-optimized, benchmarked against real rover hardware constraints (RAD750: 200MHz, 256MB RAM). CS6140 final project.
 
 ## Authors
-Darshan Konnur, Tanushree Thakkar
+Darshan Ravindra Konnur, Tanushree Thakkar
 
 ## Status: Week 1 — Data and patches
 
@@ -132,7 +132,7 @@ The first run computes the 42 handcrafted features of all 601,829 patches (about
 | `src/features.py` | The feature set of the proposal: 16-bin intensity histogram, four intensity moments, Sobel and Canny statistics, uniform LBP histogram, GLCM properties at two distances. 42 numbers per patch. |
 | `src/metrics.py` | Confusion matrices, the hazard precision-recall curve, operating points, bootstrap intervals, paired comparison of two models. |
 | `src/classical.py` | Logistic regression and random forest with class weighting, the three evaluation protocols, model size. |
-| `scripts/train_classical.py` | Command line for the above. `--level tier`, `--feature-groups`, `--cap-per-image` and `--set KEY=VALUE` run variants. |
+| `scripts/train_classical.py` | Command line for the above. `--level tier`, `--feature-groups`, `--cap-per-image` and `--set KEY=VALUE` run variants; give a variant a `--tag` so that it gets its own result file. A run whose settings differ from an existing result file of the same name is refused before anything is fitted, unless `--overwrite` is given. |
 | `scripts/compare_models.py` | Paired comparison of two models from their stored held-out predictions. |
 
 ### How models are scored
@@ -154,25 +154,25 @@ Cross-validated over 591,209 patches; 95% intervals in brackets.
 | Logistic regression (256 parameters) | 0.194 [0.132, 0.269] | 56% [49, 64] | 71% [64, 78] | 84% [79, 89] | 42% [32, 48] | 2.5% |
 | Random forest (300 trees) | 0.203 [0.152, 0.291] | 58% [52, 65] | 74% [68, 79] | 86% [82, 90] | 41% [33, 48] | 2.5% |
 
-- **The forest ranks slightly better.** On the same resampled windows it is ahead by 2.9 points of recall at 10% flagged [+0.9, +5.1]. At the 95% operating point the two cannot be told apart.
+- **The forest ranks slightly better.** On the same resampled windows it is ahead by 2.9 points of recall at 10% flagged [+0.9, +5.1]; the difference in AUPRC is not resolved. At the 95% operating point the two cannot be told apart.
 - **95% recall is expensive.** Either model has to flag about four patches in ten, and 2.5% of the flagged patches are hazard.
 - **The average hides weak stretches.** Thresholds chosen on four folds deliver 94.9% and 94.7% recall on the fifth, close to the target. Window by window it looks different: of the 29 windows with at least 40 hazard patches, logistic regression is below 90% in 5 (worst 64%) and the forest in 4 (worst 74%). For logistic regression the share flagged ranges from 3% to 84% across windows.
-- **Forward in time is harder.** Fit on windows 0 to 23 with the threshold from 24 to 31, recall on windows 32 to 39 is 91% (logistic regression) and 84% (forest) against the target of 95%.
+- **The latest windows are hard under either protocol.** Fit on windows 0 to 23 with the threshold from 24 to 31, recall on windows 32 to 39 is 91% (logistic regression) and 84% (forest) against the target of 95%. Cross-validation, where the models have also seen later terrain, gives 85% and 85% on the same windows: the shortfall belongs to that stretch of terrain, not to predicting forward in time.
 - **Shared rover stops do not matter.** Dropping the 25,707 patches taken at a stop their model also trained on changes recall by 0.1 points.
-- **Size.** Logistic regression is 1 kB. The forest as fitted has 13.6 million nodes, 217 MB at 16 bytes per node. A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.25 million nodes, 4 MB, and loses 1.4 points of recall at 10% flagged [-3.3, +0.1].
+- **Size.** Logistic regression is 1 kB. The forest as fitted has 13.8 million nodes, 221 MB at 16 bytes per node. A compact forest (100 trees, depth at most 12, at least 50 patches per leaf) has 0.26 million nodes, 4.1 MB, and loses 1.4 points of recall at 10% flagged [-3.3, +0.1] and 0.016 AUPRC [-0.030, -0.005].
 - **Features.** The four intensity moments alone reach 62% recall at 10% flagged, against 71% for all 42 features. Local binary patterns are the group whose removal costs the most (3.2 points). Results of all variants are in `results/ablations/`.
 
 ## Status: Week 3: hazard-rule sensitivity
 
 ```bash
-python scripts/run_sensitivity.py --protocol cv      # per model: 3 rules x 5 folds = 15 fits
+python scripts/run_sensitivity.py      # cross-validated by default; per model: 3 rules x 5 folds = 15 fits
 ```
 
 `src/sensitivity.py` fits a model with labels under each hazard rule (10%, 20%, 30% big rock) and scores its held-out predictions against the labels under every rule. Nothing is extracted again: the kept patches do not depend on the rule, so each variant is a relabel of the saved index (755 patches change label at 10%, 579 at 30%). The harness takes any function from (rows to fit on, their labels, rows to score) to probabilities, so the CNN goes through the same grid.
 
-Trained and scored under the same rule, cross-validated:
+Trained and scored under the same rule, cross-validated. The last column here is the share flagged at the threshold chosen on the scored patches themselves, so it reads slightly lower than in the Week 2 table, where the threshold comes from other folds:
 
-| Model | Hazard rule | Hazard patches | AUPRC | Hazard recall at 10% flagged | Flagged to catch 95% |
+| Model | Hazard rule | Hazard patches | AUPRC | Hazard recall at 10% flagged | Flagged to catch 95% (tuned) |
 |---|---|---|---|---|---|
 | Logistic regression | 10% | 7,226 | 0.187 | 68% | 45% |
 | Logistic regression | 20% | 6,471 | 0.194 | 71% | 41% |
@@ -182,8 +182,134 @@ Trained and scored under the same rule, cross-validated:
 | Random forest | 30% | 5,892 | 0.204 | 75% | 40% |
 
 - **The rule used for training hardly matters.** Scored against the 20% labels, recall at 10% flagged moves by 0.7 points (logistic regression) and 0.5 points (forest) across the three training rules.
-- **A stricter rule is an easier task.** Fewer and larger rocks are left, and both models find them more easily: recall at 10% flagged rises by 4 to 5 points from the 10% rule to the 30% rule.
-- **No conclusion changes.** The shifts are smaller than the intervals above, and the forest stays slightly ahead under every rule. The full 3 x 3 grids are in `results/sensitivity/`.
+- **A stricter rule is an easier task.** Fewer and larger rocks are left, and both models find them more easily: recall at 10% flagged rises by 4 to 5 points from the 10% rule to the 30% rule, and the share flagged falls. AUPRC rises a little for logistic regression and stays flat for the forest.
+- **No conclusion changes.** Each estimate moves by 4 to 5 points, inside its own interval, and the forest stays slightly ahead in recall at 10% flagged under every rule. The full 3 x 3 grids are in `results/sensitivity/`.
+
+## Status: Week 4: compute, figures and report draft
+
+```bash
+python scripts/benchmark_classical.py     # time features and prediction on one thread (idle machine, about 4 minutes)
+python scripts/make_figures.py            # every figure whose inputs exist, into report/figures/
+python scripts/make_report_inputs.py      # the report's numbers and tables, and results/README.md
+cd report && tectonic main.tex            # or pdflatex main.tex
+```
+
+- **[`results/README.md`](results/README.md)** is the place to read results: generated tables and figures for everything above.
+- **[`report/main.pdf`](report/main.pdf)** is the report draft: data, methods, evaluation, classical results and limitations are written. The CNN sections and the one-time evaluation on the expert test set are marked TODO.
+- No result in the report is typed by hand. `make_report_inputs.py` turns the files under `results/` into LaTeX macros and tables, and it checks the report's qualitative sentences against the numbers (for example "the difference is not resolved"): it exits with an error when one of them stops being true.
+
+### Size and speed
+
+One thread of a laptop (Apple M4) with nothing else running, scikit-image features and scikit-learn models, one Navcam frame (64 patches) at a time; the fastest of three passes. Recall is the cross-validated hazard recall at 10% flagged.
+
+| Model | Features used | Size | Feature extraction | Prediction | Total per frame | Recall |
+|---|---|---|---|---|---|---|
+| Logistic regression | 42 | 1.0 kB | 83.6 ms | 0.10 ms | 83.7 ms | 71% |
+| ... without gradient features | 38 | 0.9 kB | 40.0 ms | 0.11 ms | 40.1 ms | 71% |
+| ... histogram, moments, co-occurrence only | 28 | 0.7 kB | 11.7 ms | 0.10 ms | 11.8 ms | 67% |
+| Random forest | 42 | 221 MB | 83.6 ms | 13.0 ms | 96.5 ms | 74% |
+| Compact forest | 42 | 4.1 MB | 83.6 ms | 2.0 ms | 85.5 ms | 72% |
+
+- **The features are the cost, not the classifier.** Feature extraction is 99.9% of the time logistic regression needs for a frame.
+- **Half of that cost buys almost nothing.** The gradient and edge features take 51% of the extraction time; without them recall at 10% flagged changes by -0.2 points [-0.6, +0.5] and AUPRC by -0.007 [-0.011, -0.002].
+- **A 7 times faster variant costs 3.6 points.** The three cheapest feature groups alone run in 12 ms per frame, for -3.6 points of recall at 10% flagged [-5.6, -1.1] and -0.061 AUPRC [-0.103, -0.026].
+
+These timings rank the models on one machine and one implementation. They do not predict a RAD750.
+
+## Adding the CNN
+
+The evaluation code does not care what a model is. Anything with `fit(X, y)`, `predict_proba(X)` and `classes_` goes through the same protocols, and `X` can be a pixel array aligned with the index:
+
+```python
+import sys; sys.path.insert(0, "src")
+import numpy as np
+import classical, patch_store
+from patch_index import load_index
+
+index, _, _ = load_index("artifacts/patch_dataset")
+# uint8 [601829, 128, 128], memory-mapped. Written once (9.9 GB, several minutes); later calls reuse the file.
+pixels = patch_store.materialize_pixels(index, "artifacts/cache/pixels.npy")
+fit_rows = patch_store.cap_per_image(index, 20)       # the proposal's rule: every hazard patch, at most 20 others per image
+
+class CnnModel:
+    def fit(self, X, y):            # X: uint8 [n, 128, 128]; y: terrain class ids 0..3
+        self.classes_ = np.unique(y)
+        ...
+        return self
+    def predict_proba(self, X):     # float [n, len(self.classes_)], columns in the order of classes_
+        ...
+
+result, held_out = classical.run_cv(CnnModel, pixels, index, name="cnn", fit_positions=fit_rows, return_predictions=True)
+classical.save_result(result, "results/cnn")
+classical.save_predictions(held_out, "results/predictions/cnn__cv5.npz", result)
+```
+
+After that:
+
+- `python scripts/compare_models.py rf cnn` gives the paired comparison on the same resampled windows. It works from a clone: the held-out predictions of logistic regression and the forest are in `results/predictions/`.
+- `python scripts/make_figures.py` and `python scripts/make_report_inputs.py` pick the result up by its content: the CNN appears in the precision-recall figure, the per-window figure and the result tables.
+- The 10% / 20% / 30% grid takes the model through an adapter, and the per-image cap has to follow the rule, because which patches are hazard is the thing being varied:
+
+  ```python
+  import functools, sensitivity, patch_index
+  fit_predict = sensitivity.sklearn_fit_predict(CnnModel, pixels, n_classes=4)
+  capped = functools.cache(lambda rule: patch_store.cap_per_image(index.assign(label=patch_index.relabel(index, rule)), 20))
+  grid = sensitivity.run_sensitivity(fit_predict, index, protocol="cv", n_boot=1000, name="cnn", fit_positions=capped)
+  sensitivity.save_result(grid, "results/sensitivity")
+  ```
+- For size and speed, add one row to `results/recall_vs_compute.csv`: `cnn`, recall at 10% flagged, milliseconds per 64-patch frame on one thread, size in bytes. The row goes into the recall-versus-compute figure and into the size-and-speed table.
+
+Conventions the scripts rely on:
+
+- **The result is named `cnn`.** That name is what puts it into the tables. Experiments get another name (`cnn-small`, `cnn-wide`) and go to `results/ablations/`, which the figures and tables leave out; anywhere else under `results/` each one is drawn as an extra series in every model figure.
+- **Regenerate, then commit.** After saving a result, run `make_figures.py` and `make_report_inputs.py` and commit what they write (`report/figures/`, `report/generated/`, `results/README.md`) together with the result. The test suite compares the generated files with the results and fails when they are out of step.
+- **On Colab, nothing survives the session.** Push `results/cnn/` and `results/predictions/cnn__cv5.npz`, or download them, before it ends.
+
+What the wrapper has to do, and what a run costs:
+
+- `predict_proba` must return probabilities (apply the softmax): rows that do not sum to 1 are refused.
+- Each fit reads its rows from the memory-mapped file into memory, and the scored rows after the fit: about 3.9 GB and then 2 GB per cross-validation round with the cap above, twice that without it.
+- Give the model an `n_parameters` attribute and it is recorded with the result.
+- `run_cv` returns after the fifth fit and nothing is saved before that, so try the wrapper first on a small fit: `classical.run_split(CnnModel, pixels, index, name="cnn-smoke", fit_positions=fit_rows[::100], n_boot=0)`.
+
+`notebooks/quickstart.ipynb` walks through loading the data, looking at patches and a quick baseline, on Colab or a laptop.
+
+## Reproducing everything
+
+`make help` lists one target per step. From a fresh clone (until the branches are merged into `main`, the code is on `feature/report-figures`: clone with `-b feature/report-figures`):
+
+```bash
+pip install -r requirements.txt
+make test          # the test suite, on a synthetic mini-dataset; no download needed
+make data          # 5.6 GB slice of AI4Mars, about 10 minutes
+make all           # dataset, audit, models, variants, sensitivity, timing, figures, report: about an hour on 10 cores
+```
+
+- `make` calls `python3`; pass `PY=python` where the interpreter has that name. The data folder is `$TERRASAFE_DATA` if set, else `ai4mars_data/`.
+- `make report` compiles the PDF with tectonic (`brew install tectonic`, or `conda install -c conda-forge tectonic`). Any LaTeX does: `cd report && pdflatex main.tex`.
+- On Windows the Makefile needs Git Bash or WSL; the python commands it runs work anywhere.
+- Rerunning a model on another machine rewrites its result files with that machine's numbers (timings at least). To try something without touching the committed results, give the run a `--tag` and `--out` of its own.
+
+Everything that takes long is cached or saved: the patch dataset, all results and the reference predictions are in git; features and pixel arrays are cached under `artifacts/cache/` (gitignored).
+
+## Repository layout
+
+```
+src/patch_extraction.py, sol_split.py   patch rule and time-window split (Week 1)
+src/labels.py, patch_index.py           label conventions; the saved patch dataset and how to load it
+src/patch_store.py                      pixels and cached features for rows of the patch dataset
+src/features.py                         the 42 handcrafted features
+src/metrics.py                          evaluation: curves, operating points, intervals, paired comparison
+src/classical.py                        logistic regression, random forest, the evaluation protocols
+src/sensitivity.py                      hazard-rule sensitivity
+src/figures.py                          one function per figure
+scripts/                                command lines for each step (see the Makefile)
+tests/                                  tests on a synthetic mini-dataset
+artifacts/patch_dataset/                the saved patch dataset (5.6 MB)
+results/                                audit tables, model results, held-out predictions, timings; README.md is the generated summary
+report/                                 report draft, generated numbers and tables, figures
+notebooks/quickstart.ipynb              guided tour
+```
 
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
@@ -193,4 +319,7 @@ Trained and scored under the same rule, cross-validated:
 - [x] Week 2: handcrafted features, logistic regression and random forest with class weighting, evaluation code and protocols
 - [x] Week 3 (classical models): hazard-rule sensitivity at 10% / 20% / 30%
 - [ ] Week 3: CNN, through the same protocols (`classical.run_cv`, `sensitivity.run_sensitivity`)
-- [ ] Week 4: efficiency benchmarks; report
+- [x] Week 4 (classical models): size and single-thread latency; report structure, methods, limitations; figure templates
+- [ ] CNN efficiency (parameters, multiply-accumulates, latency measured the same way)
+- [ ] Evaluate once on the expert test set, at the end: Curiosity and MER hazard results separately, as counts
+- [ ] Report: CNN sections, final numbers, conclusion

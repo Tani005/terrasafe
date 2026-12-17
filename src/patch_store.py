@@ -29,6 +29,7 @@ import inspect
 import json
 import os
 import shutil
+import traceback
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -170,21 +171,19 @@ def _fill(out: np.ndarray, groups, jobs, n_jobs: int) -> None:
     """Put every image's patches into their rows of ``out``.
 
     Several workers here are threads, not processes: Pillow releases the
-    interpreter lock while it decodes a JPEG, and a thread writes straight into
-    ``out``, where a process would first have to send its pixels back.
+    interpreter lock while it decodes a JPEG, and a thread can hand its patches
+    over without copying them between processes. The workers only decode; this
+    thread does the writing. No worker therefore holds ``out``, which matters
+    when ``out`` is a memory map that has to be let go after an error.
     """
-
-    def store(item) -> None:
-        positions, job = item
-        out[positions] = _process_image(job)
-
     if n_jobs == 1:
-        for item in zip(groups, jobs):
-            store(item)
+        for positions, job in zip(groups, jobs):
+            out[positions] = _process_image(job)
         return
     with ThreadPoolExecutor(n_jobs) as pool:
-        for _ in pool.map(store, zip(groups, jobs)):  # reading the results raises the first error and cancels the rest
-            pass
+        # reading the results raises the first error and cancels the rest
+        for positions, patches in zip(groups, pool.map(_process_image, jobs)):
+            out[positions] = patches
 
 
 def load_patches(
@@ -227,25 +226,53 @@ def _replacing(path: Path):
 def materialize_pixels(
     index: pd.DataFrame, out_path, data_root=None, *, patch_size: int = 128, n_jobs: int | None = None
 ) -> np.ndarray:
-    """Write the pixels of every row of ``index`` to a ``.npy`` file and return it as a read-only memory map.
+    """The pixels of every row of ``index`` as a ``.npy`` file, returned as a read-only memory map.
 
-    The array is uint8 ``[len(index), patch_size, patch_size]`` in row order. It
-    is written under a temporary name and renamed when complete, so a run that
-    fails halfway leaves ``out_path`` as it was.
+    The array is uint8 ``[len(index), patch_size, patch_size]`` in row order. A
+    sidecar ``<out_path>.json`` records which rows the file holds (see
+    ``rows_key``). When it matches, the existing file is returned and no image
+    is read, so the call can stay in a script or notebook that runs many times.
+    When it does not match, the file is written again: under a temporary name,
+    renamed when complete, so a run that fails halfway leaves the old file as
+    it was. Only if the disk has no room for both is the old file removed first.
     """
     out_path = Path(out_path)
+    sidecar = Path(f"{out_path}.json")
     shape = (len(index), patch_size, patch_size)
+    key = rows_key(index, patch_size)
+    try:
+        if json.loads(sidecar.read_text())["key"] == key:
+            pixels = np.load(out_path, mmap_mode="r")
+            if pixels.shape == shape and pixels.dtype == np.uint8:
+                return pixels
+    except (OSError, ValueError, KeyError, TypeError, EOFError):
+        pass
     n_jobs = _n_workers(n_jobs)
     groups, jobs = _image_jobs(index, data_root, patch_size)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     needed, free = len(index) * patch_size * patch_size, shutil.disk_usage(out_path.parent).free
+    if needed > free and out_path.exists():
+        # No room for the old file and the new one. The old one holds other rows, so it goes first.
+        sidecar.unlink(missing_ok=True)
+        out_path.unlink()
+        free = shutil.disk_usage(out_path.parent).free
     if needed > free:  # a memory map that outgrows the disk kills the process instead of raising
         raise OSError(f"{out_path} needs {needed:,} bytes but only {free:,} are free on that disk")
     with _replacing(out_path) as tmp:
         pixels = np.lib.format.open_memmap(tmp, mode="w+", dtype=np.uint8, shape=shape)
-        _fill(pixels, groups, jobs, n_jobs)
-        pixels.flush()
-        del pixels
+        try:
+            _fill(pixels, groups, jobs, n_jobs)
+            pixels.flush()
+        except BaseException as error:
+            # The frames of the traceback still hold the map, and Windows can neither delete nor replace a
+            # file that is mapped. Clearing them lets the map go before the temporary file is removed.
+            traceback.clear_frames(error.__traceback__)
+            raise
+        finally:
+            del pixels
+        sidecar.unlink(missing_ok=True)  # the old sidecar must not vouch for the file about to take its place
+    with _replacing(sidecar) as tmp:
+        tmp.write_text(json.dumps({"key": key, "n": len(index), "patch_size": int(patch_size)}, indent=2) + "\n")
     return np.load(out_path, mmap_mode="r")
 
 
@@ -258,22 +285,50 @@ def _source_digest(feature_fn: Callable) -> str:
     return hashlib.sha256(Path(source).read_bytes()).hexdigest() if source and os.path.isfile(source) else ""
 
 
-def cache_key(index: pd.DataFrame, feature_fn: Callable, patch_size: int = 128) -> str:
-    """Key of a cached feature matrix: sha256 over the patches, the patch size and the function.
-
-    The patches enter as the ``patch_id``, ``row`` and ``col`` columns (as int64
-    bytes, in row order). The function enters as ``module.qualname`` together
-    with a hash of the source file that defines it, so editing the feature code
-    makes every cache built with the old code stale.
-    """
-    _require_columns(index, ("patch_id", "row", "col"))
-    name = getattr(feature_fn, "__qualname__", None)
-    if name is None:
-        raise TypeError(f"a cached feature function needs a qualified name (a plain def), got {feature_fn!r}")
+def _rows_digest(index: pd.DataFrame, patch_size: int):
+    """sha256 over what decides the pixels of the rows: which image, where in it, and the patch size."""
+    _require_columns(index, ("patch_id", "mission", "image_id", "row", "col"))
     digest = hashlib.sha256()
     for column in ("patch_id", "row", "col"):
         digest.update(np.ascontiguousarray(index[column].to_numpy(dtype=np.int64)).tobytes())
-    digest.update(f"|{int(patch_size)}|{feature_fn.__module__}.{name}|{_source_digest(feature_fn)}".encode())
+    for column in ("mission", "image_id"):  # as codes in row order plus the distinct names, which is quick to hash
+        codes, names = pd.factorize(index[column].astype(str), use_na_sentinel=False)
+        digest.update(np.ascontiguousarray(codes.astype(np.int64)).tobytes())
+        digest.update(("\x1f".join(names) + "\x1e").encode())
+    digest.update(f"|{int(patch_size)}".encode())
+    return digest
+
+
+def rows_key(index: pd.DataFrame, patch_size: int = 128) -> str:
+    """Key of the pixels of ``index``: changes with the patches, their order, their images or the patch size."""
+    return _rows_digest(index, patch_size).hexdigest()
+
+
+def cache_key(index: pd.DataFrame, feature_fn: Callable, patch_size: int = 128, tag: str = "") -> str:
+    """Key of a cached feature matrix: sha256 over the patches, the patch size, the function and ``tag``.
+
+    The patches enter as in ``rows_key``: ``patch_id``, ``row``, ``col``,
+    ``mission`` and ``image_id`` in row order. The function enters as
+    ``module.qualname`` together with a hash of the source file that defines
+    it, so editing that file makes every cache built with the old code stale.
+
+    The key cannot see anything else the function depends on: variables it
+    captured, a helper module, model weights, a library version. ``tag`` is for
+    those: put into it whatever must change the key.
+    """
+    name = getattr(feature_fn, "__qualname__", None)
+    if name is None:
+        raise TypeError(f"a cached feature function needs a qualified name (a plain def), got {feature_fn!r}")
+    digest = _rows_digest(index, patch_size)
+    digest.update(f"|{feature_fn.__module__}.{name}|{_source_digest(feature_fn)}|{tag}".encode())
+    return digest.hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 22), b""):
+            digest.update(chunk)
     return digest.hexdigest()
 
 
@@ -285,6 +340,8 @@ def _load_cached(cache_path: Path, key: str, n: int, names: list[str] | None) ->
             return None
         if names is not None and meta.get("feature_names") is not None and meta["feature_names"] != names:
             return None
+        if meta["sha256"] != _file_sha256(cache_path):  # the sidecar vouches for another matrix than the one here
+            return None
         features = np.load(cache_path)
     except (OSError, ValueError, KeyError, TypeError, EOFError):
         return None
@@ -294,12 +351,20 @@ def _load_cached(cache_path: Path, key: str, n: int, names: list[str] | None) ->
 
 
 def _save_cached(cache_path: Path, key: str, features: np.ndarray, names: list[str] | None) -> None:
-    """Save the matrix, then the sidecar that vouches for it; each file is renamed into place when complete."""
+    """Save the matrix, then the sidecar that vouches for it; each file is renamed into place when complete.
+
+    The sidecar carries a checksum of the matrix file. Two runs with different
+    feature code that finish at the same moment could otherwise leave one
+    run's matrix under the other's key.
+    """
     sidecar = Path(f"{cache_path}.json")
     sidecar.unlink(missing_ok=True)  # a run that dies between the two writes must not pair a new matrix with an old key
-    with _replacing(cache_path) as tmp, open(tmp, "wb") as f:
-        np.save(f, features)
-    meta = {"key": key, "n": int(features.shape[0]), "n_features": int(features.shape[1]), "feature_names": names}
+    with _replacing(cache_path) as tmp:
+        with open(tmp, "wb") as f:
+            np.save(f, features)
+        checksum = _file_sha256(tmp)
+    meta = {"key": key, "sha256": checksum, "n": int(features.shape[0]), "n_features": int(features.shape[1]),
+            "feature_names": names}
     with _replacing(sidecar) as tmp:
         tmp.write_text(json.dumps(meta, indent=2) + "\n")
 
@@ -327,6 +392,7 @@ def compute_features(
     n_jobs: int | None = None,
     cache_path=None,
     feature_names=None,
+    cache_tag: str | None = None,
 ) -> np.ndarray:
     """Feature matrix of the patches in ``index``: float32 ``[len(index), n_features]`` in row order.
 
@@ -340,12 +406,25 @@ def compute_features(
     ``n_features`` and ``feature_names``. When the stored key matches, the matrix
     is loaded and returned without reading any image; when it does not, or the
     stored feature names differ from ``feature_names``, it is recomputed.
+
+    The key follows the rows and the source file of ``feature_fn``, nothing
+    else. A function defined in a notebook cell has no source file, and a
+    function that captured variables (a closure: a model, a parameter) can
+    change without its file changing. For those the cache could go stale
+    unnoticed, so they are cached only with a ``cache_tag`` that names what
+    they depend on, for example ``"cnn-v3-epoch20"``; change the tag when that
+    changes.
     """
     names = None if feature_names is None else [str(name) for name in feature_names]
     key = None
     if cache_path is not None:
         cache_path = Path(cache_path)
-        key = cache_key(index, feature_fn, patch_size)
+        if cache_tag is None and (not _source_digest(feature_fn) or getattr(feature_fn, "__closure__", None)):
+            kind = "captures variables" if _source_digest(feature_fn) else "has no source file"
+            raise ValueError(
+                f"{getattr(feature_fn, '__qualname__', feature_fn)!r} {kind}, so a cached result could go stale "
+                "unnoticed. Pass cache_tag naming what the function depends on, or leave cache_path out.")
+        key = cache_key(index, feature_fn, patch_size, cache_tag or "")
         cached = _load_cached(cache_path, key, len(index), names)
         if cached is not None:
             return cached

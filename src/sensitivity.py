@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -195,9 +196,7 @@ def run_sensitivity(
                     f"fit_predict must return [{len(scored_rows)}, {n_classes}] probabilities at level {level!r}, "
                     f"got {predicted.shape}"
                 )
-            if not np.isfinite(predicted).all():
-                raise ValueError("fit_predict returned NaN or infinite probabilities")
-            proba[where[scored_rows]] = predicted
+            proba[where[scored_rows]] = metrics.check_probabilities(predicted, "fit_predict")
             fitted.append(fit_rows)
         tier_proba = metrics.collapse_to_tiers(proba) if level == "terrain" else proba
         used = np.unique(np.concatenate(fitted))
@@ -242,6 +241,31 @@ def sklearn_fit_predict(model_factory: Callable[[], object], X, n_classes: int) 
         return predict_proba_aligned(model, X[eval_positions], n_classes)
 
     return fit_predict
+
+
+# What makes two sensitivity grids of one model different experiments.
+RESULT_SETTINGS = ("protocol", "level", "thresholds", "reference", "target_recall", "params", "n_features",
+                   "fit_selection")
+
+
+def result_path(out_dir, name: str) -> Path:
+    """Where ``save_result`` puts the grid of ``name``."""
+    return Path(out_dir) / f"{name}__sensitivity.json"
+
+
+def save_result(result: dict, out_dir, *, overwrite: bool = False) -> Path:
+    """Write a grid as ``<out_dir>/<name>__sensitivity.json``.
+
+    As with ``classical.save_result``, a file with other settings (protocol,
+    label level, model parameters, the rows fitted on) is not replaced unless
+    ``overwrite`` is set: the report is built from this file.
+    """
+    name = str(result["name"])
+    if not name or "/" in name or "\\" in name:
+        raise ValueError(f"result name {name!r} cannot be used as a file name")
+    path = result_path(out_dir, name)
+    metrics.refuse_other_settings(path, result, RESULT_SETTINGS, overwrite=overwrite)
+    return metrics.save_json(result, path)
 
 
 def summary_table(result: dict) -> pd.DataFrame:
