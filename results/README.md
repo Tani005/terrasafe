@@ -86,7 +86,7 @@ Logistic regression under the same cross-validation, on each feature group alone
 
 ## Hazard rule
 
-Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: the rule the training patches were labeled with. Columns within each block: the rule the held-out patches are scored against. Recall at 10% is the hazard recall (%) with 10% of the patches flagged. Flagged is the share of patches (%) that has to be flagged to reach the target recall, with the threshold chosen on the scored patches themselves.
+Cross-validated results when the hazard rule is 10%, 20% or 30% big rock. Rows: the rule the training patches were labeled with. Columns within each block: the rule the held-out patches are scored against. Recall is the hazard recall (%) with 10% of the patches flagged. Flagged is the share of patches (%) that has to be flagged to reach the target recall, with the threshold chosen on the scored patches themselves.
 
 | Model | Trained under | AUPRC, scored under: 10% | AUPRC, scored under: 20% | AUPRC, scored under: 30% | Recall, scored under: 10% | Recall, scored under: 20% | Recall, scored under: 30% | Flagged, scored under: 10% | Flagged, scored under: 20% | Flagged, scored under: 30% |
 |---|---|---|---|---|---|---|---|---|---|---|

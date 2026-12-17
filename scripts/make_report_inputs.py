@@ -1252,7 +1252,7 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
                                   "10% of the patches flagged; time is feature extraction on one thread."))
     section("Hazard rule", tab("table_sensitivity", "Cross-validated results when the hazard rule is 10%, 20% or 30% "
                                "big rock. Rows: the rule the training patches were labeled with. Columns within "
-                               "each block: the rule the held-out patches are scored against. Recall at 10% is the "
+                               "each block: the rule the held-out patches are scored against. Recall is the "
                                "hazard recall (%) with 10% of the patches flagged. Flagged is the share of patches "
                                "(%) that has to be flagged to reach the target recall, with the threshold chosen on "
                                "the scored patches themselves."),
