@@ -258,19 +258,23 @@ CLAIMS = [
     ("Results, hyperparameters: over five orders of magnitude of C (five variants) no change of logistic "
      "regression's recall at 10% flagged is resolved",
      lambda f: f["hyper logreg variants"] == 5 and f["hyper logreg resolved"] == 0),
-    ("Results, hyperparameters: the forest is almost as flat (no variant moves its recall at 10% flagged by 2 points)",
-     lambda f: f["hyper rf largest move"] < 0.02),
-    ("Results, hyperparameters: with 100 trees the forest's loss of recall at 10% flagged is resolved",
-     lambda f: f["hyper rf-trees100 recall10 hi"] < 0),
-    ("Results, hyperparameters: no leaf size changes the forest's recall at 10% flagged resolvably",
-     lambda f: all(f[f"hyper rf-leaf{n} recall10 lo"] <= 0 <= f[f"hyper rf-leaf{n} recall10 hi"] for n in (20, 50, 200))),
-    ("Results, hyperparameters: with at least 50 patches per leaf the forest flags resolvably fewer patches for the "
-     "target recall",
-     lambda f: f["hyper rf-leaf50 flagged hi"] < 0),
+    ("Results, hyperparameters: fewer trees (100) and a depth limit (12) each cost the forest recall at 10% flagged, "
+     "resolved",
+     lambda f: f["hyper rf-trees100 recall10 hi"] < 0 and f["hyper rf-depth12 recall10 hi"] < 0),
+    ("Results, hyperparameters: neither a depth limit of 20 nor any leaf size changes the forest's recall at 10% "
+     "flagged resolvably",
+     lambda f: all(f[f"hyper rf-{tag} recall10 lo"] <= 0 <= f[f"hyper rf-{tag} recall10 hi"]
+                   for tag in ("depth20", "leaf20", "leaf50", "leaf200"))),
+    ("Results, hyperparameters: with at least 50 patches per leaf the forest has about 6 times fewer nodes",
+     lambda f: 5.5 <= f["hyper rf-leaf50 times smaller"] < 6.5),
     ("Results, hyperparameters: the CNN with half the channels has a quarter of the parameters; its losses in AUPRC "
      "and in recall at 10% flagged are both resolved, the second barely (within 0.2 points of zero)",
      lambda f: 0.24 < f["hyper cnn-half parameter share"] < 0.26 and f["hyper cnn-half auprc hi"] < 0
      and -0.002 < f["hyper cnn-half recall10 hi"] < 0),
+    ("Results, hyperparameters: only the depth-limited forest falls to logistic regression's level in recall at 10% "
+     "flagged (within one point of the reference; every other forest variant is more than one point above it)",
+     lambda f: abs(f["hyper rf-depth12 recall10"] - f["logreg recall10"]) < 0.01
+     and all(f[f"hyper rf-{tag} recall10"] > f["logreg recall10"] + 0.01 for tag in ("trees100", "leaf20", "leaf50", "leaf200"))),
     ("Abstract, Results, Conclusion: no single setting changes the order of the models in recall at 10% flagged "
      "(every CNN variant above every classical variant, every forest variant above every logistic regression)",
      lambda f: f["hyper worst cnn recall10"] > f["hyper best classical recall10"]
