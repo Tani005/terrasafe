@@ -143,7 +143,7 @@ Hazard is the positive class, and the hazard score is the predicted probability 
 - **Transferred thresholds.** A threshold chosen and scored on the same patches reaches its target by definition. The recall we report comes from a threshold chosen on other time windows.
 - **Cross-validation over mission time.** The validation split holds 693 hazard patches at half the hazard rate of the rest of the data (see Data audit), so its precision does not carry over. `--protocol cv` groups the 40 windows into 5 folds, with fold 0 equal to the validation split, fits on four and scores the fifth. All 6,471 hazard patches are then scored by a model that never saw their window. Intervals come from resampling whole windows, with thresholds chosen again in every replicate.
 
-None of this touches the expert test sets. Their one evaluation came at the end and is in the final section below.
+None of this touches the expert test sets. Their one evaluation is in the final section below.
 
 ### Results
 
@@ -330,6 +330,6 @@ notebooks/quickstart.ipynb              guided tour
 - [x] Week 3: CNN, through the same protocols (`classical.run_cv`, `sensitivity.run_sensitivity`): `src/cnn.py`, `results/cnn/`, `results/sensitivity/cnn__sensitivity.json`
 - [x] Week 4 (classical models): size and single-thread latency; report structure, methods, limitations; figure templates
 - [x] CNN efficiency (parameters, multiply-accumulates, latency measured the same way): `results/compute/cnn.json`
-- [x] Evaluate once on the expert test set, at the end: Curiosity and MER hazard results separately, as counts: done on Dec 16, 2026, `results/test/`
+- [x] Evaluate once on the expert test set: Curiosity and MER hazard results separately, as counts: done on Dec 16, 2026, `results/test/`
 - [x] Report: CNN sections, final numbers, conclusion: `report/main.pdf`
 - [x] Effect of the hyperparameters, under the same cross-validation: `scripts/run_hyperparameters.py`, `results/hyperparameters/` (12 of the grid's 13 variants: the penalty of logistic regression; trees, leaf size and depth of the forest; the width of the CNN. Not run to the end: the CNN's lower learning rate)
