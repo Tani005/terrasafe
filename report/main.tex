@@ -1,24 +1,32 @@
-\documentclass[10pt,letterpaper]{article}
-\usepackage[margin=1in]{geometry}
+% Page layout of the course's proposal template, measured from the team's first proposal draft:
+% 12pt article class with the body one size down (\small after the title), side margins 1in,
+% top and bottom margins 0.6in. Tables and captions are set at 9pt.
+\documentclass[12pt,letterpaper]{article}
+\usepackage[left=1in,right=1in,top=0.6in,bottom=0.6in]{geometry}
 \usepackage[hidelinks]{hyperref}
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{xcolor}
-\usepackage[font=small,skip=4pt]{caption}
+\usepackage{caption}
+\DeclareCaptionFont{tablesize}{\fontsize{9}{11}\selectfont}
+\captionsetup{font=tablesize,skip=4pt}
 
 % Numbers and tables come from scripts/make_report_inputs.py; figures from scripts/make_figures.py.
 \input{generated/numbers}
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 \newcommand{\fig}[2]{\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{figures/#1.pdf}}%
   {\fbox{\parbox{#2}{\centering\vspace{2em}figure \texttt{\detokenize{#1}} not built yet\vspace{2em}}}}}
+\newcommand{\tablesize}{\fontsize{9}{11}\selectfont}
 \newcommand{\tab}[1]{\IfFileExists{generated/#1.tex}{{\setlength{\tabcolsep}{4.4pt}\input{generated/#1}}}{\todo{table \texttt{\detokenize{#1}} not generated yet}}}
 \setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
 \setlength{\floatsep}{8pt plus 2pt minus 2pt}
 \setlength{\intextsep}{8pt plus 2pt minus 2pt}
 % Run-in paragraph headings with less space above them than the article class leaves.
 \makeatletter
-\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{1.4ex \@plus .6ex \@minus .2ex}{-1em}{\normalfont\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{1.4ex \@plus .6ex \@minus .2ex}{-1em}{\normalfont\small\bfseries}}
+% Subsection headings near the body size, as the sub-headings of the proposal template are.
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-2.2ex \@plus -.8ex \@minus -.2ex}{0.9ex \@plus .2ex}{\normalfont\normalsize\bfseries}}
 \makeatother
 
 \title{TerraSafe:\\Lightweight Hazard Classification for Mars Rovers}
@@ -27,10 +35,11 @@
 
 \begin{document}
 \maketitle
-\vspace{-3.2em}
-
-\section*{Abstract}
-Mars rovers judge terrain by geometry: stereo cameras find slopes and obstacles, and the onboard software does not ask what the ground is made of. We study how much of that gap a model small enough for a rover computer can close. TerraSafe labels $\PatchSize\times\PatchSize$ patches of Curiosity Navcam images from NASA's AI4Mars dataset as safe, caution or hazard, and compares logistic regression and a random forest on \FeatureCount{} handcrafted features with a compact convolutional network on raw pixels. Pooled over the mission, when 10\% of all patches may be flagged, logistic regression (\LogregParameters{} stored numbers) catches \LogregCvRecallAtTen{} of the hazard patches, the forest \ForestCvRecallAtTen{} and the CNN (\CnnParameters{} parameters) \CnnCvRecallAtTen. To catch \TargetRecallPercent{} of them, the classical models must flag about four patches in ten and the CNN about three. On one laptop core the CNN scores a camera frame in \CnnLatencyMsPerFrame~ms, about what extracting the handcrafted features costs (\FeatureMsPerFrame~ms), and stores \CnnBenchSize. No model holds its recall everywhere: at the threshold set for \TargetRecallPercent, the CNN catches \CnnWorstWindowRecall{} of the hazard patches in its worst window of mission time with at least \WindowMinHazard{} of them. The expert-labeled test set contains only \TestHazard{} hazard patches, all from one image, so we estimate hazard recall by cross-validation over windows of mission time and use the expert set once, at the end, for what it can measure: there the CNN is \CnnTestCuriosityAccuracy{} accurate over the three risk levels, the forest \ForestTestCuriosityAccuracy{} and logistic regression \LogregTestCuriosityAccuracy.
+\small
+% The label and the distances around it are those measured in the template.
+\vspace{-8.2pt}
+\noindent\makebox[\linewidth]{\textbf{Abstract}}\par\nobreak\vspace{-0.95pt}
+\noindent\hspace*{1.5em}Mars rovers judge terrain by geometry: stereo cameras find slopes and obstacles, and the onboard software does not ask what the ground is made of. We study how much of that gap a model small enough for a rover computer can close. TerraSafe labels $\PatchSize\times\PatchSize$ patches of Curiosity Navcam images from NASA's AI4Mars dataset as safe, caution or hazard, and compares logistic regression and a random forest on \FeatureCount{} handcrafted features with a compact convolutional network on raw pixels. Pooled over the mission, when 10\% of all patches may be flagged, logistic regression (\LogregParameters{} stored numbers) catches \LogregCvRecallAtTen{} of the hazard patches, the forest \ForestCvRecallAtTen{} and the CNN (\CnnParameters{} parameters) \CnnCvRecallAtTen. To catch \TargetRecallPercent{} of them, the classical models must flag about four patches in ten and the CNN about three. On one laptop core the CNN scores a camera frame in \CnnLatencyMsPerFrame~ms, about what extracting the handcrafted features costs (\FeatureMsPerFrame~ms), and stores \CnnBenchSize. No model holds its recall everywhere: at the threshold set for \TargetRecallPercent, the CNN catches \CnnWorstWindowRecall{} of the hazard patches in its worst window of mission time with at least \WindowMinHazard{} of them. The expert-labeled test set contains only \TestHazard{} hazard patches, all from one image, so we estimate hazard recall by cross-validation over windows of mission time and use the expert set once, at the end, for what it can measure: there the CNN is \CnnTestCuriosityAccuracy{} accurate over the three risk levels, the forest \ForestTestCuriosityAccuracy{} and logistic regression \LogregTestCuriosityAccuracy.
 
 \section{Introduction}
 NASA's rovers have driven autonomously with AutoNav since Spirit and Opportunity, and Perseverance covered 88\% of the 17.7~km of its first Mars year that way~\cite{verma2023}. The perception behind AutoNav is stereo vision: it builds a 3D map and steers around slopes and obstacles, so traversability is judged on geometry alone~\cite{swan2021}. Terrain type is not part of the decision, although it has decided the fate of missions. Spirit broke through a crust into soft sand in 2009 and was never freed, and Curiosity's wheels were punctured by sharp embedded rocks from 2013 on.
@@ -50,7 +59,7 @@ AI4Mars v0.6~\cite{ai4mars2022} holds crowdsourced pixel labels for images from 
 One image usually shows several terrain types, so we classify patches. Each image is cut into \PatchesPerImage{} non-overlapping $\PatchSize\times\PatchSize$ patches, and a patch is kept if at least \MinLabeledPercent{} of its pixels are labeled (\DevPatches{} of \DevCandidates{} candidates). A patch is labeled big rock if at least \HazardRulePercent{} of its labeled pixels are big rock and otherwise takes its most common terrain class; a plain majority vote would ignore a rock that covers a third of a patch. The four classes map to three risk levels by failure mode: big rock is \emph{hazard}; sand (slip, embedding) and bedrock (wheel wear) are \emph{caution}; soil is \emph{safe}. This grouping is a heuristic from mission history, not measured traversability. Hazard is \DevHazardShare{} of the training and validation patches (Table~\ref{tab:counts}).
 
 \begin{table}[!ht]
-\centering\small
+\centering\tablesize
 \tab{table_counts}
 \caption{Images and patches per split. The MER test set comes from other rovers (Section~\ref{sec:testset}).}
 \label{tab:counts}
@@ -78,7 +87,7 @@ Table~\ref{tab:testoptions} lists the alternatives, including the expert test se
 The test images are also not unseen scenes. None was taken within an hour of a training or validation image, but the rover often stays at one stop for days: \TestImagesSharedStop{} of the \TestImages{} test images (\TestImagesSharedStopShare) were taken at a stop that also has training or validation images, among them the one image with all \TestHazard{} hazard patches. Test results partly reflect ground the models have already seen.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_test_options}
 \caption{Hazard patches in the expert test sets under each label merge, with our patch rule; in parentheses the number of images that hold them. Last column: the 95\% Wilson interval of a model that caught 90\% of the pooled patches, if patches were independent.}
 \label{tab:testoptions}
@@ -115,7 +124,7 @@ All models predict the four terrain classes. The probability of a risk level is 
 Hazard is \DevHazardShare{} of the patches, so a random score has an AUPRC of about \ChanceAuprc. All three models rank hazard patches far better than that, and pooled over the mission the CNN ranks them best (Table~\ref{tab:ranking}, Figure~\ref{fig:pr}). When 10\% of all patches may be flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches, the forest \ForestCvRecallAtTen{} and the CNN \CnnCvRecallAtTen. On the same resampled windows the forest is ahead of logistic regression by \ForestMinusLogregRecallAtTen{} percentage points, resolved at this budget only: not at 5\% or 20\%, nor in AUPRC (\ForestMinusLogregAuprc). The CNN is ahead of the forest by \CnnMinusForestRecallAtTen{} points of recall and by \CnnMinusForestAuprc{} in AUPRC; its lead over either classical model is resolved in AUPRC and at all three alert budgets.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_ranking}
 \caption{Cross-validated ranking quality, pooled over all \CvWindows{} time windows (\DevHazard{} hazard patches). Recall is in percent. Brackets are 95\% intervals from resampling windows.}
 \label{tab:ranking}
@@ -135,7 +144,7 @@ The default decision says little about any of this. If every patch gets its most
 Table~\ref{tab:operating} shows what the safety setting costs. To catch \TargetRecallPercent{} of the hazard patches, the classical models have to flag about four patches in ten: \LogregCvFlagged{} for logistic regression and \ForestCvFlagged{} for the forest, both at a precision of \LogregCvPrecision. The CNN reaches the target with \CnnCvFlagged{} of the patches flagged, at a precision of \CnnCvPrecision. We compare the shares on paired replicates with thresholds tuned on the pooled scores: the forest shows no advantage at this operating point (\ForestMinusLogregFlagged{} points against logistic regression), and the CNN flags fewer patches than the forest by a resolved margin (\CnnMinusForestFlagged{} points). Pooled, the transferred thresholds land near the target almost by construction (\LogregCvRecall, \ForestCvRecall{} and \CnnCvRecall): each is chosen on four fifths of the same scores. What they deliver on a given fold varies: the CNN's recall ranges from \CnnFoldRecallMin{} to \CnnFoldRecallMax.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_operating}
 \caption{Cross-validated result at the transferred thresholds (Section~\ref{sec:eval}). Brackets are 95\% intervals from resampling windows. The last two columns cover the \WindowsJudged{} windows that hold at least \WindowMinHazard{} hazard patches.}
 \label{tab:operating}
@@ -158,7 +167,7 @@ Table~\ref{tab:operating} shows what the safety setting costs. To catch \TargetR
 Table~\ref{tab:sensitivity} repeats the cross-validation with the hazard rule at 10\% and at 30\%, which changes the label of \LabelsChangedAtTen{} and \LabelsChangedAtThirty{} of the \CvPatches{} patches. The rule used for training makes almost no difference: scored against the 20\% labels, recall at 10\% flagged moves by \LogregTrainRuleRecallSpread{} points for logistic regression, \ForestTrainRuleRecallSpread{} for the forest and \CnnTrainRuleRecallSpread{} for the CNN, whichever rule labeled the training patches. The rule used for scoring matters more, plausibly because a stricter rule leaves fewer and larger rocks, and those are easier to find. With training and scoring under one rule, recall at 10\% flagged rises from \LogregMatchedRecallAtTenAtTen{} under the 10\% rule to \LogregMatchedRecallAtTenAtThirty{} under the 30\% rule for logistic regression, from \ForestMatchedRecallAtTenAtTen{} to \ForestMatchedRecallAtTenAtThirty{} for the forest and from \CnnMatchedRecallAtTenAtTen{} to \CnnMatchedRecallAtTenAtThirty{} for the CNN, and the share of patches that must be flagged for \TargetRecallPercent{} recall falls for all three. The order of the models in recall at 10\% flagged is the same under every rule.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_sensitivity}
 \caption{Cross-validation under three hazard rules: the rule that labeled the patches a model was fitted on (rows) and the rule that labels the held-out patches it is scored on (columns). Recall is hazard recall (\%) at 10\% flagged. Flagged is the share of patches (\%) flagged to reach \TargetRecallPercent{} recall with the threshold tuned on the scored patches.}
 \label{tab:sensitivity}
@@ -169,7 +178,7 @@ Table~\ref{tab:sensitivity} repeats the cross-validation with the hazard rule at
 Table~\ref{tab:ablation} takes the feature set apart. The \BestSingleGroup{} features alone, \BestSingleGroupCount{} numbers per patch, reach \BestSingleGroupRecallAtTen{} recall at 10\% flagged, against \LogregCvRecallAtTen{} for all \FeatureCount. No single group is indispensable. Removing the \MostNeededGroup{} features costs the most: AUPRC falls from \LogregCvAuprc{} to \MostNeededGroupAuprc, and on paired replicates both losses are resolved (\NoLbpMinusLogregRecallAtTen{} points of that recall, \NoLbpMinusLogregAuprc). Removing the \LeastNeededGroup{} features costs the least, \LeastNeededGroupLoss{} points. Fitting it on every hazard patch but at most \LogregCapPerImage{} other patches per image, as the CNN is, changes neither AUPRC nor recall at 10\% flagged measurably (AUPRC \CapMinusLogregAuprc, recall \CapMinusLogregRecallAtTen{} points).
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_ablation}
 \caption{Logistic regression under the same cross-validation on parts of the feature set: each group alone, and all groups but that one. Recall is hazard recall (\%) at 10\% flagged; time is feature extraction per patch on one thread.}
 \label{tab:ablation}
@@ -184,7 +193,7 @@ Table~\ref{tab:compute} adds latency. Extracting the \FeatureCount{} features ta
 The CNN scores a frame in \CnnLatencyMsPerFrame{}~ms, between logistic regression and the full forest on all features (\mbox{Figure~\ref{fig:compute}}). On this machine one forward pass takes about as long as extracting the handcrafted features, and it buys \CnnCvRecallAtTen{} instead of \LogregCvRecallAtTen{} recall at the same alert budget. Two caveats apply. PyTorch's convolutions are heavily optimized and our feature code is not, so these latencies compare implementations as much as models, and without its gradient features logistic regression reaches its recall in \LogregNoGradientLatencyMsPerFrame~ms, less than half the CNN's time. And what a flight computer pays is the operation count, which we did not measure for the handcrafted features, so equal laptop latency must not be read as equal cost on a flight processor. For the CNN the count is \CnnMacsMillions{} million multiply--accumulates per patch, \CnnMacsPerFrameBillions{} billion per frame: at one multiply--accumulate per clock cycle, an optimistic assumption, a 200~MHz processor would need about \CnnSecondsPerFrameAtFlightClock~s per frame.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_compute}
 \caption{Size and single-thread latency per Navcam frame (\PatchesPerImage{} patches) on one core of a laptop (\ComputeCpu). A classical model is charged for the feature groups it uses; the fast features are the histogram, moments and co-occurrence groups. Recall is the cross-validated hazard recall with 10\% of the patches flagged.}
 \label{tab:compute}
@@ -205,7 +214,7 @@ On the Curiosity set the models keep the order cross-validation gave them, and e
 On the MER set every model is less accurate, the CNN losing least, and the default decision finds none of the \TestMerHazardPatches{} hazard patches (from \TestMerHazardImages{} images). Logistic regression's threshold does not carry over: it flags \LogregTestMerFlagged{} and catches \LogregTestMerHazardCaught. The forest's and the CNN's flag \ForestTestMerFlagged{} and \CnnTestMerFlagged, about what they flag in cross-validation, and catch \ForestTestMerHazardCaught{} and \CnnTestMerHazardCaught; three images cannot show whether that holds.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_test}
 \caption{The one evaluation on the expert test sets. Accuracy over the three risk levels and the recall of safe and caution patches (\%) are at the default decision. Hazard is the number of hazard patches caught at the threshold fixed by cross-validation, and Flagged the share of all patches (\%) flagged at that threshold.}
 \label{tab:test}
@@ -221,10 +230,10 @@ Two lessons go beyond this project. A held-out set can be large and still hold a
 
 \begin{thebibliography}{9}
 \small
-\bibitem{swan2021} R.~M. Swan, D. Atha, H.~A. Leopold, M. Gildner, S. Oij, C. Chiu, and M. Ono. AI4MARS: A dataset for terrain-aware autonomous driving on Mars. In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)}, pages 1982--1991, 2021. doi:10.1109/CVPRW53098.2021.00226.
+\bibitem{swan2021} R.~M. Swan, D. Atha, H.~A. Leopold, M. Gildner, S. Oij, C. Chiu, and M. Ono. AI4MARS: A dataset for terrain-aware autonomous driving on Mars. In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)}, pages 1982--1991, 2021. doi:10.1109/\allowbreak CVPRW53098.2021.00226.
 \bibitem{ai4mars2022} NASA Jet Propulsion Laboratory. AI4Mars: A dataset for terrain-aware autonomous driving on Mars, version 0.6. Zenodo, 2022. doi:10.5281/zenodo.15995036.
 \bibitem{luna2025} C. Luna, R. Field, and S. Kay. AI-enabled capabilities to facilitate next-generation rover surface operations. arXiv:2510.05985, 2025.
-\bibitem{verma2023} V. Verma, M.~W. Maimone, D.~M. Gaines, et al. Autonomous robotics is driving Perseverance rover's progress on Mars. \emph{Science Robotics}, 8(80):eadi3099, 2023. doi:10.1126/scirobotics.adi3099.
+\bibitem{verma2023} V. Verma, M.~W. Maimone, D.~M. Gaines, et al. Autonomous robotics is driving Perseverance rover's progress on Mars. \emph{Science Robotics}, 8(80):eadi3099, 2023. doi:10.1126/\allowbreak scirobotics.adi3099.
 \bibitem{nasa2020} NASA. Mars 2020 Perseverance rover: rover components (brains). \url{https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/}. Accessed November 2, 2026.
 \end{thebibliography}
 
