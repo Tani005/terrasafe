@@ -278,7 +278,7 @@ Read [`results/README.md`](results/README.md) for every table and figure, and [`
 
 ## Reproducing everything
 
-`make help` lists one target per step. From a fresh clone (until the branches are merged into `main`, the code is on `feature/cnn`: clone with `-b feature/cnn`):
+`make help` lists one target per step. From a fresh clone:
 
 ```bash
 pip install -r requirements.txt
