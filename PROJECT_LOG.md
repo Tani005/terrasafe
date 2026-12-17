@@ -64,16 +64,6 @@ Ran patch extraction on the sol-aware split. Confirmed zero image overlap betwee
 - Validation: Safe 55,872 / Caution 66,547 / Hazard 693
 
 
-## Setup
-
-```bash
-pip install -r requirements.txt
-python scripts/fetch_msl_ncam.py     # 5.6 GB: Curiosity Navcam labels, the images that have a label, MER test set
-python -m pytest tests -q            # tests use a synthetic mini-dataset, no download needed
-```
-
-`fetch_msl_ncam.py` reads the table of contents of the 16.2 GB Zenodo archive and downloads only the byte ranges that hold the files we use: about 6.0 GB transferred for 5.6 GB on disk. Every file is checked against the CRC stored in the archive, a second run resumes where the first stopped, and `--verify` re-checks the files already on disk. `--what labels` fetches the label masks alone (86 MB to download, 116 MB on disk); that is enough to rebuild the patch dataset and run the audit, and only features, pixels and the patch gallery need the images. Data lands in `ai4mars_data/` (gitignored). To keep it somewhere else, set `TERRASAFE_DATA` or pass `--dest`; the other scripts look in the same place.
-
 ## Status: Week 1 (continued): saved patch dataset
 
 The output of patch extraction and of the sol-aware split is saved in `artifacts/patch_dataset/` (5.6 MB, in git), so no session has to run extraction again.
@@ -91,7 +81,7 @@ train = index[index.split == "train"]
 y_at_30 = relabel(index, 0.30)        # tier labels under a 30% hazard rule
 ```
 
-Checked against `src/patch_extraction.py` patch for patch with `python scripts/verify_patch_dataset.py --against-reference`: 0 differences in all four splits, and every count in this README reproduces. Rebuilding takes about 20 seconds (`python scripts/build_patch_dataset.py`).
+Checked against `src/patch_extraction.py` patch for patch with `python scripts/verify_patch_dataset.py --against-reference`: 0 differences in all four splits, and every count in this log reproduces. Rebuilding takes about 20 seconds (`python scripts/build_patch_dataset.py`).
 
 Two things the table makes cheap:
 
@@ -276,51 +266,7 @@ Read [`results/README.md`](results/README.md) for every table and figure, and [`
 
 `notebooks/quickstart.ipynb` walks through loading the data, looking at patches and a quick baseline, on Colab or a laptop.
 
-## Reproducing everything
-
-`make help` lists one target per step. From a fresh clone:
-
-```bash
-pip install -r requirements.txt
-make test          # the test suite, on a synthetic mini-dataset; no download needed
-make data          # 5.6 GB slice of AI4Mars, about 10 minutes
-make all           # dataset, audit, classical models, variants, sensitivity, timing, figures, report: about an hour on 10 cores
-make cnn           # the CNN: validation split, cross-validation, forward check, a second seed, comparisons, timing (8 trainings)
-make cnn-sensitivity   # the CNN under the 10% / 20% / 30% hazard rule (15 trainings)
-make hyperparameters   # one setting of each model changed at a time (11 classical variants, 10 CNN trainings)
-make figures report    # again after any of the three targets above: figures, tables and PDF from the new results
-```
-
-- `make all` leaves the CNN out, because it needs PyTorch and a GPU to finish in reasonable time; its results are in git, so figures and report build without it. `make test-set` is the one evaluation on the expert test sets. Its results go into git, and it refuses to run a second time.
-
-- `make hyperparameters` skips every variant whose result file is in `results/hyperparameters/`, and ours are in git: on a clone it trains only what is missing there (the CNN's lower learning rate). To run the whole study again, delete the folder first (`rm -r results/hyperparameters`; `git checkout results/hyperparameters` brings ours back), then `make hyperparameters && make report`.
-- `make` calls `python3`; pass `PY=python` where the interpreter has that name. The data folder is `$TERRASAFE_DATA` if set, else `ai4mars_data/`.
-- `make report` compiles the PDF with tectonic (`brew install tectonic`, or `conda install -c conda-forge tectonic`). Any LaTeX does, run twice so that the cross-references resolve: `cd report && pdflatex main.tex && pdflatex main.tex`.
-- On Windows the Makefile needs Git Bash or WSL; the python commands it runs work anywhere.
-- Rerunning a model on another machine rewrites its result files with that machine's numbers (timings at least). To try something without touching the committed results, give the run a `--tag` and `--out` of its own.
-- `make all` times the classical models on your machine, and `make report` then checks the sentences of the report against the new numbers. It stops with `NO LONGER HOLDS` (exit status 2) when one of them is not true on your hardware, for example that the CNN takes about as long per frame as extracting the features (the CNN's timing in git is from an Apple M4). The numbers and tables are written before that check. To build the PDF with our timings: `git checkout results/compute results/recall_vs_compute.csv && make report`. To build it with yours: `python3 scripts/make_report_inputs.py --allow-stale-claims && cd report && tectonic main.tex`.
-
-Everything that takes long is cached or saved: the patch dataset, all results and the reference predictions are in git; features and pixel arrays are cached under `artifacts/cache/` (gitignored).
-
-## Repository layout
-
-```
-src/patch_extraction.py, sol_split.py   patch rule and time-window split (Week 1)
-src/labels.py, patch_index.py           label conventions; the saved patch dataset and how to load it
-src/patch_store.py                      pixels and cached features for rows of the patch dataset
-src/features.py                         the 42 handcrafted features
-src/metrics.py                          evaluation: curves, operating points, intervals, paired comparison
-src/classical.py                        logistic regression, random forest, the evaluation protocols
-src/cnn.py                              the compact CNN, behind the same fit / predict_proba interface
-src/sensitivity.py                      hazard-rule sensitivity
-src/figures.py                          one function per figure
-scripts/                                command lines for each step (see the Makefile)
-tests/                                  tests on a synthetic mini-dataset
-artifacts/patch_dataset/                the saved patch dataset (5.6 MB)
-results/                                audit tables, model results, held-out predictions, timings; README.md is the generated summary
-report/                                 the report, generated numbers and tables, figures
-notebooks/quickstart.ipynb              guided tour
-```
+Setup, the commands that reproduce everything and the repository layout are in the [README](README.md).
 
 ## Next steps
 - [x] Confirm Hazard patch count in the training set — confirmed sufficient (6,471), no action needed
