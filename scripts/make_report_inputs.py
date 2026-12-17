@@ -161,7 +161,7 @@ CLAIMS = [
     # -- scene overlap, validation split
     ("Results, scene overlap: dropping shared-stop patches moves transferred recall by less than half a point",
      lambda f: all(abs(f[f"{m} recall"] - f[f"{m} strict recall"]) < 0.005 for m in MODELS_IN_TEXT)),
-    ("Results, Conclusion: AUPRC on the validation split is well below its cross-validated value (under 85% of it), "
+    ("Results, validation: AUPRC on the validation split is well below its cross-validated value (under 85% of it), "
      "for every model",
      lambda f: all(f[f"{m} val auprc"] < 0.85 * f[f"{m} auprc"] for m in MODELS_IN_TEXT)),
     ("Results, validation: recall at 10% flagged is not lower on the validation split than pooled, for every model",
@@ -234,7 +234,7 @@ CLAIMS = [
      and f["cnn accuracy"] > f["rf accuracy"] > f["logreg accuracy"]),
     ("Results, expert test sets: each model is more accurate on the Curiosity set than on the held-out crowd labels",
      lambda f: all(f[f"{m} test curiosity accuracy"] > f[f"{m} accuracy"] for m in MODELS_IN_TEXT)),
-    ("Results, expert test sets, Conclusion: at its threshold every model catches all hazard patches of the Curiosity set",
+    ("Results, expert test sets: at its threshold every model catches all hazard patches of the Curiosity set",
      lambda f: all(f[f"{m} test curiosity caught"] == f[f"{m} test curiosity hazard"] == f["test hazard"]
                    for m in MODELS_IN_TEXT)),
     ("Results, expert test sets: by the default decision logistic regression and the CNN catch all Curiosity hazard "
@@ -245,7 +245,7 @@ CLAIMS = [
      lambda f: all(f[f"{m} test mer accuracy"] < f[f"{m} test curiosity accuracy"] for m in MODELS_IN_TEXT)
      and f["cnn test curiosity accuracy"] - f["cnn test mer accuracy"]
      < min(f[f"{m} test curiosity accuracy"] - f[f"{m} test mer accuracy"] for m in ("logreg", "rf"))),
-    ("Results, expert test sets, Abstract, Conclusion: by the default decision no model labels a MER hazard patch hazard",
+    ("Results, expert test sets, Conclusion: by the default decision no model labels a MER hazard patch hazard",
      lambda f: all(f[f"{m} test mer caught default"] == 0 for m in MODELS_IN_TEXT)),
     ("Results, expert test sets: logistic regression's threshold does not carry over to MER (under a tenth of the "
      "hazard patches caught)",
@@ -254,6 +254,27 @@ CLAIMS = [
      "flagging about what their thresholds flag in cross-validation (within 2 points)",
      lambda f: all(f[f"{m} test mer caught"] > 0.8 * f[f"{m} test mer hazard"]
                    and abs(f[f"{m} test mer flagged"] - f[f"{m} flagged"]) < 0.02 for m in ("rf", "cnn"))),
+    # -- hyperparameters
+    ("Results, hyperparameters: over five orders of magnitude of C (five variants) no change of logistic "
+     "regression's recall at 10% flagged is resolved",
+     lambda f: f["hyper logreg variants"] == 5 and f["hyper logreg resolved"] == 0),
+    ("Results, hyperparameters: the forest is almost as flat (no variant moves its recall at 10% flagged by 2 points)",
+     lambda f: f["hyper rf largest move"] < 0.02),
+    ("Results, hyperparameters: with 100 trees the forest's loss of recall at 10% flagged is resolved",
+     lambda f: f["hyper rf-trees100 recall10 hi"] < 0),
+    ("Results, hyperparameters: no leaf size changes the forest's recall at 10% flagged resolvably",
+     lambda f: all(f[f"hyper rf-leaf{n} recall10 lo"] <= 0 <= f[f"hyper rf-leaf{n} recall10 hi"] for n in (20, 50, 200))),
+    ("Results, hyperparameters: with at least 50 patches per leaf the forest flags resolvably fewer patches for the "
+     "target recall",
+     lambda f: f["hyper rf-leaf50 flagged hi"] < 0),
+    ("Results, hyperparameters: the CNN with half the channels has a quarter of the parameters; its losses in AUPRC "
+     "and in recall at 10% flagged are both resolved, the second barely (within 0.2 points of zero)",
+     lambda f: 0.24 < f["hyper cnn-half parameter share"] < 0.26 and f["hyper cnn-half auprc hi"] < 0
+     and -0.002 < f["hyper cnn-half recall10 hi"] < 0),
+    ("Abstract, Results, Conclusion: no single setting changes the order of the models in recall at 10% flagged "
+     "(every CNN variant above every classical variant, every forest variant above every logistic regression)",
+     lambda f: f["hyper worst cnn recall10"] > f["hyper best classical recall10"]
+     and f["hyper worst rf recall10"] > f["hyper best logreg recall10"]),
 ]
 
 
@@ -297,6 +318,7 @@ def table(columns: list[str], rows: list[list[str]], alignment: str, groups=None
 def plain(cell: str) -> str:
     """A LaTeX table cell or macro value as plain text for markdown."""
     cell = re.sub(r"\\phantom\{[^}]*\}", "", cell)  # spacing that only the typeset table needs
+    cell = cell.replace("\\rlap{$^{*}$}", "*").replace("\\geq", "≥").replace("\\leq", "≤")
     return (cell.replace("{,}", ",").replace("\\%", "%").replace("~", " ").replace("--", "\u2013")
             .replace("$", "").replace("\\quad ", "\u2026 "))
 
@@ -944,6 +966,155 @@ def ablation_inputs(folder: Path, results: Path, compute: Path, macros: Macros, 
                       "cnn other seed val recall10": budget(again, 0.10)["recall"]})
 
 
+# The hyperparameter study (scripts/run_hyperparameters.py): per model, its variants in table order as
+# (result name or None for the reference, macro word, table label, the one setting the variant changes).
+HYPER_VARIANTS = {
+    "logreg": [("logreg-C0.001", "CThousandth", "$C=0.001$", {"C": 0.001}),
+               ("logreg-C0.01", "CHundredth", "$C=0.01$", {"C": 0.01}),
+               ("logreg-C0.1", "CTenth", "$C=0.1$", {"C": 0.1}),
+               (None, "", "$C=1$ (reference)", {}),
+               ("logreg-C10", "CTen", "$C=10$", {"C": 10}),
+               ("logreg-C100", "CHundred", "$C=100$", {"C": 100})],
+    "rf": [(None, "", "reference", {}),
+           ("rf-trees100", "FewerTrees", "100 trees", {"n_estimators": 100}),
+           ("rf-leaf20", "LeafTwenty", "leaf $\\geq 20$", {"min_samples_leaf": 20}),
+           ("rf-leaf50", "LeafFifty", "leaf $\\geq 50$", {"min_samples_leaf": 50}),
+           ("rf-leaf200", "LeafTwoHundred", "leaf $\\geq 200$", {"min_samples_leaf": 200}),
+           ("rf-depth12", "DepthTwelve", "depth $\\leq 12$", {"max_depth": 12}),
+           ("rf-depth20", "DepthTwenty", "depth $\\leq 20$", {"max_depth": 20})],
+    "cnn": [(None, "", "reference", {}),
+            ("cnn-half", "HalfWidth", "half the channels", {"widths": [16, 32, 64, 64]}),
+            ("cnn-lr5e-4", "LowRate", "learning rate 0.0005", {"lr": 0.0005})],
+}
+RESOLVED_MARK = "\\rlap{$^{*}$}"  # after a table value whose difference from the reference is resolved
+
+
+def model_size(footprint: dict) -> str:
+    """What a model stores, as the size table counts it: tree nodes at 16 bytes, numbers at 4."""
+    if footprint.get("kind") == "rf":
+        return size_text(footprint["bytes_estimate"])
+    return f"{integer(footprint['n_parameters'])} parameters"
+
+
+def hyperparameter_inputs(folder: Path, results: Path, macros: Macros, out: Path) -> None:
+    """The hyperparameter study: one table of all variants, a second with the paired differences, and macros.
+
+    A variant counts only with its paired comparison against the reference
+    configuration, and only if the file holds the setting its table label names.
+    """
+    reference = load_runs(results, "cv")
+    blocks, detail, recall, n_variants, n_resolved = {}, [], {}, 0, {}
+    for model, variants in HYPER_VARIANTS.items():
+        if model not in reference:
+            continue
+        rows, first = [], len(detail)
+        for name, word, label, setting in variants:
+            if name is None:
+                scored = reference[model]["eval"]
+                rows.append([label, decimal(scored["hazard_curve"]["auprc"]), pct(budget(scored, 0.10)["recall"], 0)])
+                detail.append([MODEL_NAMES[model], plain(label), decimal(scored["hazard_curve"]["auprc"]), "--",
+                               pct(budget(scored, 0.10)["recall"], 1), "--", model_size(reference[model]["footprint"])])
+                recall[model] = budget(scored, 0.10)["recall"]
+                continue
+            path, compared = folder / f"{name}__cv5.json", folder / f"{model}_vs_{name}__compare.json"
+            if not (path.exists() and compared.exists()):
+                continue
+            result = json.loads(path.read_text(encoding="utf-8"))
+            stored = {key: result["params"].get(key) for key in setting}
+            if stored != setting or result["name"] != name:
+                raise ValueError(f"{path} holds {result['name']} with {stored}, not {name} with {setting}")
+            # One setting at a time: everything else is as in the reference run (n_jobs does not change a model).
+            base = reference[model]
+            rest = {key: value for key, value in result["params"].items() if key not in setting and key != "n_jobs"}
+            kept = {key: value for key, value in base["params"].items() if key not in setting and key != "n_jobs"}
+            same_data = all(result.get(key) == base.get(key) for key in ("level", "hazard_threshold", "fit_selection",
+                                                                         "target_recall", "n_features"))
+            if rest != kept or not same_data:
+                raise ValueError(f"{path} differs from the reference run of {model} in more than {setting}")
+            paired = json.loads(compared.read_text(encoding="utf-8"))
+            if (paired["a"], paired["b"]) != (model, name):
+                raise ValueError(f"{compared} compares {paired['a']} with {paired['b']}, not {model} with {name}")
+            at_ten = next(b for b in paired["budgets"] if abs(b["alert_rate"] - 0.10) < 1e-9)["recall"]
+            resolved = {"auprc": not paired["auprc"]["ci"][0] <= 0 <= paired["auprc"]["ci"][1],
+                        "recall": not at_ten["ci"][0] <= 0 <= at_ten["ci"][1]}
+            scored = result["eval"]
+            rows.append([label, decimal(scored["hazard_curve"]["auprc"]) + RESOLVED_MARK * resolved["auprc"],
+                         pct(budget(scored, 0.10)["recall"], 0) + RESOLVED_MARK * resolved["recall"]])
+            detail.append(["", plain(label), decimal(scored["hazard_curve"]["auprc"]), signed(paired["auprc"]),
+                           pct(budget(scored, 0.10)["recall"], 1), signed(at_ten, 100, 1), model_size(result["footprint"])])
+            n_variants += 1
+            n_resolved[model] = n_resolved.get(model, 0) + int(resolved["recall"])
+            recall[name] = budget(scored, 0.10)["recall"]
+            prefix = f"{word}Minus{MODEL_MACRO[model]}"
+            paired_macros(compared, prefix, macros, fact=f"hyper {name}")
+            FACTS[f"hyper {name} recall10"] = budget(scored, 0.10)["recall"]
+            FACTS[f"hyper {name} recall10 difference"] = at_ten["difference"]
+            FACTS[f"hyper {name} auprc difference"] = paired["auprc"]["difference"]
+            macros.add(f"{MODEL_MACRO[model]}{word}Auprc", decimal(scored["hazard_curve"]["auprc"]))
+            macros.add(f"{MODEL_MACRO[model]}{word}RecallAtTen", percent(budget(scored, 0.10)["recall"], 0))
+            macros.add(f"{MODEL_MACRO[model]}{word}Flagged", percent(result["transferred"]["alert_rate"], 0))
+            footprint = result["footprint"]
+            if footprint.get("kind") == "rf":
+                macros.add(f"{MODEL_MACRO[model]}{word}Size", size_text(footprint["bytes_estimate"]))
+                macros.add(f"{MODEL_MACRO[model]}{word}TimesSmaller",
+                           f"{reference[model]['footprint']['n_nodes'] / footprint['n_nodes']:.0f}",
+                           "nodes of the reference forest per node of this one (models of the last cross-validation round)")
+                FACTS[f"hyper {name} times smaller"] = reference[model]["footprint"]["n_nodes"] / footprint["n_nodes"]
+            elif "n_parameters" in footprint:
+                macros.add(f"{MODEL_MACRO[model]}{word}Parameters", integer(footprint["n_parameters"]))
+                FACTS[f"hyper {name} parameter share"] = footprint["n_parameters"] / reference[model]["footprint"]["n_parameters"]
+        for row in detail[first:]:                           # the model is named on the first row of its block
+            row[0] = MODEL_NAMES[model] if row is detail[first] else ""
+        if len(rows) > 1:
+            blocks[model] = rows
+    if not blocks:
+        return
+    complete = all(len(blocks.get(model, [])) == len(variants) for model, variants in HYPER_VARIANTS.items())
+    FACTS["hyper complete"] = float(complete)
+    macros.add("HyperVariants", str(n_variants), "variants of the hyperparameter study that have been run")
+    height = max(len(rows) for rows in blocks.values())
+    padded = [blocks[model] + [["", "", ""]] * (height - len(blocks[model])) for model in blocks]
+    gap = "@{\\hskip 13pt}"
+    write(out / "table_hyperparameters.tex", table(
+        ["Setting", "AUPRC", "Recall"] * len(blocks), [sum(cells, []) for cells in zip(*padded)],
+        gap.join(["lrr"] * len(blocks)), groups=[(MODEL_NAMES[model], 3) for model in blocks]))
+    write(out / "table_hyperparameters_paired.tex", table(
+        ["Model", "Setting", "AUPRC", "Difference", "Recall at 10\\%", "Difference (points)", "Size (last fold's model)"],
+        detail, "llrrrrr"))
+    # How far a single setting moves recall at 10% flagged, per model, and whether the models keep their order:
+    # over the variants that have been run, so that the text holds for the table beside it.
+    done = {model: [name for name, *_ in HYPER_VARIANTS[model] if name in recall] for model in blocks}
+    for model, names in done.items():
+        moves = [abs(FACTS[f"hyper {name} recall10 difference"]) for name in names]
+        FACTS[f"hyper {model} largest move"] = max(moves)
+        macros.add(f"{MODEL_MACRO[model]}HyperLargestMove", f"{100 * max(moves):.1f}",
+                   "largest change of recall at 10% flagged over the variants of this model, in percentage points")
+        macros.add(f"{MODEL_MACRO[model]}HyperResolved", str(n_resolved.get(model, 0)),
+                   "variants of this model whose change of recall at 10% flagged is resolved")
+        FACTS[f"hyper {model} resolved"] = float(n_resolved.get(model, 0))
+        FACTS[f"hyper {model} variants"] = float(len(names))
+    if set(done) == set(HYPER_VARIANTS):
+        variants_of = lambda model: [recall[name] for name in done[model]] + [recall[model]]
+        best_classical = max(variants_of("logreg") + variants_of("rf"))
+        FACTS.update({"hyper best classical recall10": best_classical, "hyper worst cnn recall10": min(variants_of("cnn")),
+                      "hyper best logreg recall10": max(variants_of("logreg")),
+                      "hyper worst rf recall10": min(variants_of("rf"))})
+        macros.add("HyperBestClassicalRecallAtTen", percent(best_classical, 0))
+        macros.add("HyperWorstCnnRecallAtTen", percent(min(variants_of("cnn")), 0))
+    # The settings the study changed, in words, from the variants that are in the table.
+    kinds = {"rf": [("n_estimators", "the number of trees"), ("min_samples_leaf", "the minimum leaf size"),
+                    ("max_depth", "the depth limit")],
+             "cnn": [("widths", "the width"), ("lr", "the peak learning rate")]}
+    for model, words in kinds.items():
+        changed = {key for name, _, _, setting in HYPER_VARIANTS[model] if name in recall for key in setting}
+        named = [text for key, text in words if key in changed]
+        if named:
+            macros.add(f"{MODEL_MACRO[model]}HyperSettings",
+                       named[0] if len(named) == 1 else ", ".join(named[:-1]) + " and " + named[-1],
+                       "the settings of this model that the study changed")
+            FACTS[f"hyper {model} settings"] = float(len(named))
+
+
 RULE_WORDS = {10: "Ten", 20: "Twenty", 30: "Thirty"}
 
 
@@ -1293,6 +1464,15 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
     section("Feature groups", tab("table_ablation", "Logistic regression under the same cross-validation, on each "
                                   "feature group alone and on all groups but one. Recall is hazard recall (%) with "
                                   "10% of the patches flagged; time is feature extraction on one thread."))
+    section("Hyperparameters",
+            tab("table_hyperparameters", "One setting of each model changed at a time, under the same "
+                "cross-validation (`scripts/run_hyperparameters.py`). Recall is the hazard recall (%) with 10% of the "
+                "patches flagged. An asterisk marks a difference from the model's reference configuration that is "
+                "resolved on paired replicates. The reference configurations were fixed before this study, which was "
+                "run after the test evaluation and chose nothing: no other number here depends on it."),
+            tab("table_hyperparameters_paired", "The same variants with their paired differences from the reference "
+                "configuration (variant minus reference, 95% interval from resampling windows) and what the model "
+                "of the last cross-validation round stores."))
     section("Hazard rule", tab("table_sensitivity", "Cross-validated results when the hazard rule is 10%, 20% or 30% "
                                "big rock. Rows: the rule the training patches were labeled with. Columns within "
                                "each block: the rule the held-out patches are scored against. Recall is the "
@@ -1353,6 +1533,8 @@ def main(argv=None) -> int:
         ("ablations", Path(args.results) / "ablations",
          lambda: ablation_inputs(Path(args.results) / "ablations", Path(args.results),
                                  Path(args.results) / "compute" / "classical.json", macros, out)),
+        ("hyperparameters", Path(args.results) / "hyperparameters",
+         lambda: hyperparameter_inputs(Path(args.results) / "hyperparameters", Path(args.results), macros, out)),
         ("hazard-rule sensitivity", Path(args.results) / "sensitivity",
          lambda: sensitivity_inputs(Path(args.results) / "sensitivity", macros, out)),
         ("compute", Path(args.results) / "compute" / "classical.json",

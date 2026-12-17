@@ -115,6 +115,117 @@ def test_load_runs_takes_one_reference_result_per_model_and_refuses_the_rest(gen
         gen.load_runs(tmp_path, "cv")
 
 
+def hyper_results(gen, root, leave_out=(), wrong=None):
+    """Reference results and the variants of the hyperparameter study, with made-up numbers, as the scripts save them."""
+    def scored(auprc, recall):
+        return {"hazard_curve": {"auprc": auprc}, "budgets": [{"alert_rate": 0.10, "recall": recall}]}
+
+    def save(path, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content))
+
+    footprints = {"logreg": {"kind": "logreg", "n_parameters": 256},
+                  "rf": {"kind": "rf", "n_nodes": 12_000_000, "bytes_estimate": 192_000_000},
+                  "cnn": {"kind": "CnnModel", "n_parameters": 241_124}}
+    base = {"logreg": (0.190, 0.70), "rf": (0.200, 0.74), "cnn": (0.350, 0.81)}
+    for model, (auprc, recall) in base.items():
+        save(root / ("cnn" if model == "cnn" else "classical") / f"{model}__cv5.json",
+             {"name": model, "protocol": "cv5", "hazard_threshold": 0.2, "eval": scored(auprc, recall),
+              "footprint": footprints[model], "params": {}})
+    for model, variants in gen.HYPER_VARIANTS.items():
+        auprc, recall = base[model]
+        for step, (name, _word, _label, setting) in enumerate(variants):
+            if name is None or name in leave_out:
+                continue
+            # every second variant differs from its reference by a resolved margin
+            shift, ci = (-0.02, [-0.03, -0.01]) if step % 2 else (0.004, [-0.01, 0.02])
+            footprint = dict(footprints[model], **({"n_nodes": 1_000_000, "bytes_estimate": 16_000_000}
+                                                   if model == "rf" else {}))
+            params = dict(setting) if name != wrong else {key: "something else" for key in setting}
+            save(root / "hyperparameters" / f"{name}__cv5.json",
+                 {"name": name, "protocol": "cv5", "hazard_threshold": 0.2, "eval": scored(auprc + shift, recall + shift),
+                  "transferred": {"alert_rate": 0.4}, "footprint": footprint, "params": params})
+            difference = {"difference": shift, "ci": ci}
+            save(root / "hyperparameters" / f"{model}_vs_{name}__compare.json",
+                 {"a": model, "b": name, "auprc": difference,
+                  "budgets": [{"alert_rate": 0.10, "recall": difference}], "tuned": [{"alert_rate": difference}]})
+
+
+def test_hyperparameter_study_becomes_one_table_that_marks_the_resolved_differences(gen, tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "FACTS", {})
+    hyper_results(gen, tmp_path)
+    macros, out = gen.Macros(), tmp_path / "generated"
+    out.mkdir()
+    gen.hyperparameter_inputs(tmp_path / "hyperparameters", tmp_path, macros, out)
+
+    tex = (out / "table_hyperparameters.tex").read_text()
+    assert "\\multicolumn{3}{c}{Logistic regression} & \\multicolumn{3}{c}{Random forest} & \\multicolumn{3}{c}{CNN}" in tex
+    rows = gen.markdown_table(out / "table_hyperparameters.tex").splitlines()
+    assert rows[0].startswith("| Logistic regression: Setting | Logistic regression: AUPRC | Logistic regression: Recall | Random forest: Setting")
+    assert len(rows) == 2 + 7                                     # the forest has the most settings
+    assert rows[2] == "| C=0.001 | 0.194 | 70 | reference | 0.200 | 74 | reference | 0.350 | 81 |"
+    assert rows[3] == "| C=0.01 | 0.170* | 68* | 100 trees | 0.180* | 72* | half the channels | 0.330* | 79* |"
+    assert rows[5].startswith("| C=1 (reference) | 0.190 | 70 | leaf \u2265 50 | 0.180* | 72* |")
+    assert rows[8] == "|  |  |  | depth \u2264 20 | 0.204 | 74 |  |  |  |"
+    paired = gen.markdown_table(out / "table_hyperparameters_paired.tex").splitlines()
+    assert len(paired) == 2 + 16 and "| \u22120.020 [\u22120.030, \u22120.010] |" in paired[3].replace("-", "\u2212")
+
+    assert macros.text("HyperVariants") == "13"
+    assert macros.text("LeafFiftyMinusForestRecallAtTen") == "-2.0 [-3.0, -1.0]"
+    assert macros.text("ForestLeafFiftyTimesSmaller") == "12" and macros.text("CnnHalfWidthParameters") == "241,124"
+    assert macros.text("LogregHyperLargestMove") == "2.0" and macros.text("LogregHyperResolved") == "2"
+    assert macros.text("HyperBestClassicalRecallAtTen") == "74%" and macros.text("HyperWorstCnnRecallAtTen") == "79%"
+    assert gen.FACTS["hyper complete"] == 1.0 and gen.FACTS["hyper rf-leaf50 recall10 hi"] == -0.01
+    assert macros.text("ForestHyperSettings") == "the number of trees, the minimum leaf size and the depth limit"
+    assert macros.text("CnnHyperSettings") == "the width and the peak learning rate"
+
+
+def test_an_unfinished_hyperparameter_study_is_summarised_over_the_variants_that_were_run(gen, tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "FACTS", {})
+    hyper_results(gen, tmp_path, leave_out=("cnn-half", "cnn-lr5e-4", "rf-depth12", "rf-depth20"))
+    macros, out = gen.Macros(), tmp_path / "generated"
+    out.mkdir()
+    gen.hyperparameter_inputs(tmp_path / "hyperparameters", tmp_path, macros, out)
+    tex = (out / "table_hyperparameters.tex").read_text()
+    assert "Random forest" in tex and "CNN" not in tex            # a model without a variant has no block
+    assert "depth" not in tex and macros.text("HyperVariants") == "9"
+    # the text names the settings that are in the table, and the order of the models needs all three of them
+    assert macros.text("ForestHyperSettings") == "the number of trees and the minimum leaf size"
+    assert macros.text("ForestHyperLargestMove") == "2.0" and gen.FACTS["hyper rf variants"] == 4.0
+    assert not macros.has("CnnHyperSettings") and not macros.has("HyperBestClassicalRecallAtTen")
+    assert gen.FACTS["hyper complete"] == 0.0
+
+
+def test_a_variant_file_that_holds_another_setting_is_refused(gen, tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "FACTS", {})
+    hyper_results(gen, tmp_path, wrong="rf-leaf50")
+    out = tmp_path / "generated"
+    out.mkdir()
+    with pytest.raises(ValueError, match="not rf-leaf50 with"):
+        gen.hyperparameter_inputs(tmp_path / "hyperparameters", tmp_path, gen.Macros(), out)
+
+
+def test_a_variant_that_changes_a_second_setting_is_refused(gen, tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "FACTS", {})
+    hyper_results(gen, tmp_path)
+    path = tmp_path / "hyperparameters" / "rf-depth12__cv5.json"
+    result = json.loads(path.read_text())
+    result["params"].update(n_jobs=6)                       # how many cores fitted it is not a setting of the model
+    path.write_text(json.dumps(result))
+    out = tmp_path / "generated"
+    out.mkdir()
+    gen.hyperparameter_inputs(tmp_path / "hyperparameters", tmp_path, gen.Macros(), out)
+    result["params"].update(n_estimators=100)               # a smaller forest as well as a depth limit
+    path.write_text(json.dumps(result))
+    with pytest.raises(ValueError, match="in more than"):
+        gen.hyperparameter_inputs(tmp_path / "hyperparameters", tmp_path, gen.Macros(), out)
+    result["params"].pop("n_estimators")
+    result["hazard_threshold"] = 0.3                        # or another hazard rule
+    path.write_text(json.dumps(result))
+    with pytest.raises(ValueError, match="in more than"):
+        gen.hyperparameter_inputs(tmp_path / "hyperparameters", tmp_path, gen.Macros(), out)
+
+
 # --- the generator on the results kept in the repository -------------------------------------------
 
 NEEDED = ("results/audit/label_rule.json", "results/classical/logreg__cv5.json", "results/classical/rf__cv5.json",
