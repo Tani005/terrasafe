@@ -120,7 +120,7 @@ def test_load_runs_takes_one_reference_result_per_model_and_refuses_the_rest(gen
 NEEDED = ("results/audit/label_rule.json", "results/classical/logreg__cv5.json", "results/classical/rf__cv5.json",
           "artifacts/patch_dataset/manifest.json", "report/main.tex")
 # Capitalized LaTeX commands that report/main.tex uses and that are not generated numbers.
-LATEX_COMMANDS = {"IfFileExists", "LaTeX", "TeX"}
+LATEX_COMMANDS = {"DeclareCaptionFont", "IfFileExists", "LaTeX", "TeX"}
 
 
 def expert_result(name, n_fit, curiosity, mer, repeated=False):
