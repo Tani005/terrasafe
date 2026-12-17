@@ -83,11 +83,12 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     out = Path(args.out)
+    done = REPO / out            # the commands below run in the repository folder, wherever this was started
     for model in args.only:
         for tag, setting in GRID[model].items():
             name = f"{model}-{tag}"
-            result = out / f"{name}__{PROTOCOL}.json"
-            comparison = out / f"{model}_vs_{name}__compare.json"
+            result = done / f"{name}__{PROTOCOL}.json"
+            comparison = done / f"{model}_vs_{name}__compare.json"
             if args.list:
                 print(f"{name:<16s} {setting}")
                 continue
