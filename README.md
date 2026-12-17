@@ -183,7 +183,7 @@ Trained and scored under the same rule, cross-validated. The last column here is
 
 - **The rule used for training hardly matters.** Scored against the 20% labels, recall at 10% flagged moves by 0.7 points (logistic regression) and 0.5 points (forest) across the three training rules.
 - **A stricter rule is an easier task.** Fewer and larger rocks are left, and both models find them more easily: recall at 10% flagged rises by 4 to 5 points from the 10% rule to the 30% rule, and the share flagged falls. AUPRC rises a little for logistic regression and stays flat for the forest.
-- **No conclusion changes.** Each estimate moves by 4 to 5 points, inside its own interval, and the forest stays slightly ahead in recall at 10% flagged under every rule. The full 3 x 3 grids are in `results/sensitivity/`.
+- **No conclusion changes.** Each estimate moves by 4 to 5 points, inside its own interval, and the forest stays slightly ahead in recall at 10% flagged under every rule. The full 3 x 3 grids are in `results/sensitivity/`. The CNN's grid is in the CNN section below.
 
 ## Status: Week 4: compute, figures and report draft
 
@@ -245,6 +245,7 @@ Cross-validated over 591,209 patches; 95% intervals in brackets. Latency is one 
 - **95% recall gets cheaper, not cheap.** The CNN flags 31% of the patches where the classical models flag about 41%. On paired replicates with thresholds tuned on the pooled scores it flags 10.3 points fewer than the forest (-10.3 [-15.2, -3.9]). Of the patches it flags, 3.4% are hazard.
 - **It has weak stretches too.** Of the 29 windows with at least 40 hazard patches the CNN is below 90% recall in 4, and its worst window reaches 74%. Its transferred threshold lands between 87% and 98% recall from fold to fold.
 - **On the latest fifth of the mission the CNN has no lead in recall.** Forward in time it catches 83% of the hazard patches of windows 32 to 39 against the 95% target, as short of it as the forest. With 10% of those patches flagged it catches 67% forward and 72% under cross-validation, against 72% and 72% for logistic regression; it keeps the highest AUPRC there (0.153 forward, against 0.098 and 0.109). To reach 95% recall on that stretch it would have to flag 65% of the patches against 34% for logistic regression (forward, thresholds tuned on those windows). Its worst window, 34, holds 505 of the 717 hazard patches of that stretch.
+- **The hazard rule does not change the picture.** Trained and scored under the 10%, 20% and 30% rule, the CNN's recall at 10% flagged is 80%, 81% and 83%, its AUPRC 0.343, 0.356 and 0.357, and it has to flag 35%, 31% and 29% of the patches for 95% recall. The rule used for training moves its recall by 0.8 points. Under every rule it stays ahead of the forest, and the forest ahead of logistic regression, in recall at 10% flagged. The grid's cell at the 20% rule reproduces the main run digit for digit, so a refit with the same seed gives the same network on this machine (`results/sensitivity/cnn__sensitivity.json`).
 - **On a laptop core, extracting the handcrafted features takes as long as running the CNN.** One forward pass per frame takes 89.5 ms on one core, against 83.6 ms for extracting the 42 handcrafted features. This compares implementations as much as models: PyTorch's convolutions are heavily optimized and the feature code is not. Without its gradient features logistic regression keeps its recall at 40.1 ms, less than half the CNN's time, and on the three cheapest feature groups it is about 7.6 times faster than the CNN at 67% recall instead of 71%. What a flight computer would pay is the operation count, 3.1 billion multiply-accumulates per frame for the CNN (about 15 s at 200 MHz and one operation per clock cycle). We did not count the operations of the handcrafted features, so equal laptop latency is not equal cost on a flight processor.
 
 Read [`results/README.md`](results/README.md) for every table and figure, and [`report/main.pdf`](report/main.pdf) for the report.
@@ -308,7 +309,7 @@ notebooks/quickstart.ipynb              guided tour
 - [x] Implement sol-based train/validation split — done, no image shared between the splits (rover-stop overlap at window boundaries: see Data audit)
 - [x] Week 2: handcrafted features, logistic regression and random forest with class weighting, evaluation code and protocols
 - [x] Week 3 (classical models): hazard-rule sensitivity at 10% / 20% / 30%
-- [ ] Week 3: CNN, through the same protocols (`classical.run_cv`, `sensitivity.run_sensitivity`)
+- [x] Week 3: CNN, through the same protocols (`classical.run_cv`, `sensitivity.run_sensitivity`): `src/cnn.py`, `results/cnn/`, `results/sensitivity/cnn__sensitivity.json`
 - [x] Week 4 (classical models): size and single-thread latency; report structure, methods, limitations; figure templates
 - [x] CNN efficiency (parameters, multiply-accumulates, latency measured the same way): `results/compute/cnn.json`
 - [ ] Evaluate once on the expert test set, at the end: Curiosity and MER hazard results separately, as counts
