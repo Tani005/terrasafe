@@ -744,6 +744,23 @@ def save_predictions(predictions: dict, path, result: dict | None = None) -> Pat
     return path
 
 
+def refuse_other_predictions(path, planned: dict, *, overwrite: bool = False) -> None:
+    """Raise FileExistsError if ``path`` holds predictions of a run whose settings differ from ``planned``.
+
+    The stored predictions of a model are what the paired comparisons read, so
+    a run with other settings must not replace them unnoticed, wherever that
+    run writes its result file. Predictions stored without settings are refused
+    as well. Nothing is raised for a missing file or with ``overwrite``.
+    """
+    path = Path(path)
+    if overwrite or not path.exists():
+        return
+    differing = metrics.differing_settings(load_predictions(path)["settings"], planned, RESULT_SETTINGS)
+    if differing:
+        raise FileExistsError(f"{path} holds the held-out predictions of a run with other settings "
+                              f"({', '.join(differing)}). Give this run a --tag, or pass --overwrite to replace them.")
+
+
 def load_predictions(path) -> dict:
     """Positions and tier probabilities of ``save_predictions``, and under ``settings`` what was stored with them."""
     with np.load(path) as stored:

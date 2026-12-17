@@ -1,155 +1,123 @@
-\documentclass[10pt,letterpaper]{article}
+% Page layout of the course's proposal template (Piazza, Resources, proposal-template-latex): the 12pt article
+% class with 1in margins on every side. The body is one size down (\small after the title), as in the template's
+% own output: its \abstract is never closed, so the size of the abstract runs on to the end. The same open
+% abstract also indents the template's text by 2.5em on each side; we keep the full width between the 1in margins.
+% Tables and captions are set at 9pt.
+\documentclass[12pt,letterpaper]{article}
 \usepackage[margin=1in]{geometry}
-\usepackage[hidelinks]{hyperref}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{xcolor}
+\usepackage{caption}
+\DeclareCaptionFont{tablesize}{\fontsize{9}{11}\selectfont}
+\captionsetup{font=tablesize,skip=4pt}
 
 % Numbers and tables come from scripts/make_report_inputs.py; figures from scripts/make_figures.py.
 \input{generated/numbers}
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 \newcommand{\fig}[2]{\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{figures/#1.pdf}}%
   {\fbox{\parbox{#2}{\centering\vspace{2em}figure \texttt{\detokenize{#1}} not built yet\vspace{2em}}}}}
-\newcommand{\tab}[1]{\IfFileExists{generated/#1.tex}{{\setlength{\tabcolsep}{4.5pt}\input{generated/#1}}}{\todo{table \texttt{\detokenize{#1}} not generated yet}}}
+\newcommand{\tablesize}{\fontsize{9}{11}\selectfont}
+\newcommand{\tab}[1]{\IfFileExists{generated/#1.tex}{{\setlength{\tabcolsep}{4.4pt}\input{generated/#1}}}{\todo{table \texttt{\detokenize{#1}} not generated yet}}}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+% Run-in paragraph headings with less space above them than the article class leaves.
+\makeatletter
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{1.4ex \@plus .6ex \@minus .2ex}{-1em}{\normalfont\small\bfseries}}
+% Subsection headings at 12pt with less space around them than the article class leaves, to fit the page limit.
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-2.2ex \@plus -.8ex \@minus -.2ex}{0.9ex \@plus .2ex}{\normalfont\normalsize\bfseries}}
+\makeatother
 
 \title{TerraSafe:\\Lightweight Hazard Classification for Mars Rovers}
-\author{Darshan Ravindra Konnur, Tanushree Thakkar}
-\date{CS6140 Machine Learning, Fall 2026}
+\author{Authors: Darshan Ravindra Konnur, Tanushree Thakkar}
+\date{\normalsize Code and results: \url{https://github.com/Tani005/terrasafe}}
 
 \begin{document}
 \maketitle
-
-\begin{abstract}
-Mars rovers judge terrain by geometry: stereo cameras find slopes and obstacles, and the onboard software does not ask what the ground is made of. We study how much of that gap a model small enough for a rover computer can close. TerraSafe labels $\PatchSize\times\PatchSize$ patches of Curiosity Navcam images as safe, caution or hazard, using NASA's AI4Mars dataset, and compares logistic regression, a random forest and a compact convolutional network on hazard recall and compute cost. On \FeatureCount{} handcrafted features, a logistic regression with \LogregParameters{} parameters catches \LogregCvRecallAtTen{} of the hazard patches when 10\% of all patches may be flagged, and a random forest \ForestCvRecallAtTen; to catch \TargetRecallPercent{} of them, either model has to flag about four patches in ten. \todo{CNN headline.} Along the way we found that the expert-labeled test set contains \TestHazard{} hazard patches, all from one image, so it cannot measure the quantity we care about; we estimate hazard recall by cross-validation over blocks of mission time instead and report what the expert set can and cannot tell us.
-\end{abstract}
+\small
+% The label is centred and bold, as in the template; the space above and below it is smaller than the template's.
+\vspace{-8.2pt}
+\noindent\makebox[\linewidth]{\textbf{Abstract}}\par\nobreak\vspace{-0.95pt}
+\noindent\hspace*{1.5em}Mars rovers judge terrain by geometry: stereo cameras find slopes and obstacles, and the onboard software does not ask what the ground is made of. We study how much of that gap a model small enough for a rover computer can close. TerraSafe labels $\PatchSize\times\PatchSize$ patches of Curiosity Navcam images from NASA's AI4Mars dataset as safe, caution or hazard, and compares logistic regression and a random forest on \FeatureCount{} handcrafted features with a compact convolutional network on raw pixels. Pooled over the mission, when 10\% of all patches may be flagged, logistic regression (\LogregParameters{} stored numbers) catches \LogregCvRecallAtTen{} of the hazard patches, the forest (\ForestSize) \ForestCvRecallAtTen{} and the CNN (\CnnParameters{} parameters) \CnnCvRecallAtTen; no single hyperparameter we changed reverses this order. To catch \TargetRecallPercent{} of them, the classical models must flag about four patches in ten and the CNN about three. On one laptop core the CNN scores a camera frame in \CnnLatencyMsPerFrame~ms, about what extracting the handcrafted features costs. No model holds its recall everywhere: at the threshold set for \TargetRecallPercent, the CNN catches \CnnWorstWindowRecall{} of the hazard patches in its worst window of mission time with at least \WindowMinHazard{} of them. The expert-labeled test set contains only \TestHazard{} hazard patches, all from one image, so we estimate hazard recall by cross-validation over windows of mission time and use the expert set once, for what it can measure: there the CNN is \CnnTestCuriosityAccuracy{} accurate over the three risk levels, the forest \ForestTestCuriosityAccuracy{} and logistic regression \LogregTestCuriosityAccuracy.
 
 \section{Introduction}
-NASA's rovers have driven autonomously with AutoNav since Spirit and Opportunity, and Perseverance covered 88\% of the 17.7~km of its first Mars year that way~\cite{verma2023}. The perception behind AutoNav is stereo vision: it builds a 3D map and steers around slopes and obstacles, so traversability is judged on geometry alone~\cite{swan2021}. Terrain type is not part of the decision, although it has decided the fate of missions. Spirit broke through a crust into soft sand in 2009 and was never freed, Opportunity needed five weeks to leave a dune in 2005, and Curiosity's wheels were punctured by sharp embedded rocks from 2013 on.
+NASA's rovers have driven autonomously with AutoNav since Spirit and Opportunity, and Perseverance covered 88\% of the 17.7~km of its first Mars year that way~\cite{verma2023}. The perception behind AutoNav is stereo vision: it builds a 3D map and steers around slopes and obstacles, so traversability is judged on geometry alone~\cite{swan2021}. Terrain type is not part of the decision, although it has decided the fate of missions. Spirit broke through a crust into soft sand in 2009 and was never freed, and Curiosity's wheels were punctured by sharp embedded rocks from 2013 on.
 
-JPL built AI4Mars~\cite{swan2021,ai4mars2022} to train terrain classifiers for this purpose. Published segmentation models reach 96--99\% overall accuracy on it, but do worst on the class that matters most for safety: a recent DeepLabV3+ study reports 22--24\% IoU on big rocks~\cite{luna2025}. Our question is narrower. A flight computer such as the RAD750 runs at up to 200~MHz with 256~MB of memory~\cite{nasa2020}. How much hazard recall can a model that small achieve, and what does each additional point of recall cost in compute?
-
-We treat this as patch classification with three risk levels, and we make hazard recall, not accuracy, the primary metric. A model that is 97\% accurate but misses a quarter of the big rocks is worse for a rover than a less accurate one that misses almost none.
-
-Our findings so far, for the two classical models:
-\begin{itemize}\setlength{\itemsep}{0pt}
-\item \textbf{The expert test set cannot measure hazard recall.} It holds \TestHazard{} hazard patches, all from one image (Section~\ref{sec:testset}). We estimate recall by cross-validation over blocks of mission time, on \DevHazard{} hazard patches.
-\item \textbf{Handcrafted features catch most hazard patches, at a high price.} With 10\% of the patches flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches and the random forest \ForestCvRecallAtTen. Reaching \TargetRecallPercent{} recall means flagging \LogregCvFlagged{} of all patches (Section~\ref{sec:operating}).
-\item \textbf{An average recall hides weak terrain.} A threshold tuned for \TargetRecallPercent{} recall delivers it on average, but recall falls below 90\% in \LogregWindowsBelowNinety{} of \WindowsJudged{} stretches of the mission, and to \LogregWorstWindowRecall{} in the worst.
-\item \textbf{The features are the cost, not the classifier.} Logistic regression fits in \LogregSize, and a forest \ForestCompactTimesSmaller{} times smaller than the default one reaches \ForestCompactRecallAtTen{} against \ForestCvRecallAtTen{} recall at 10\% flagged. Feature extraction takes \LogregFeatureShareOfLatency{} of the time to score a frame, and half of it goes to features that add no measurable recall (Section~\ref{sec:speed}). \todo{CNN.}
+JPL built AI4Mars~\cite{swan2021,ai4mars2022} to train terrain classifiers for this purpose. Published segmentation models reach 96--99\% overall accuracy on it but do worst on the class that matters most for safety: a recent DeepLabV3+ study reports 22--24\% IoU on big rocks~\cite{luna2025}. Our question is narrower. A flight computer such as the RAD750 runs at up to 200~MHz with 256~MB of memory~\cite{nasa2020}. How much hazard recall can a model that small achieve, and what does that recall cost in memory and compute? We treat this as patch classification with three risk levels and make hazard recall, not accuracy, the primary metric: a model that is 97\% accurate but misses a quarter of the big rocks is worse for a rover than a less accurate one that misses almost none. Our findings:
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\item \textbf{The expert test set cannot measure hazard recall.} It holds \TestHazard{} hazard patches, all from one image (Section~\ref{sec:testset}); we estimate recall by cross-validation instead.
+\item \textbf{Pooled over the mission, learned features beat handcrafted ones,} whether 5\%, 10\% or 20\% of the patches may be flagged (Section~\ref{sec:ranking}). On the latest fifth of the mission the CNN shows no such lead (Section~\ref{sec:operating}).
+\item \textbf{An average recall hides weak terrain.} A threshold set for \TargetRecallPercent{} recall elsewhere in the mission reaches it only on average: every model falls below 90\% in some time windows with at least \WindowMinHazard{} hazard patches, to \LogregWorstWindowRecall{} for logistic regression and \CnnWorstWindowRecall{} for the CNN (Section~\ref{sec:operating}).
+\item \textbf{On a laptop core, extracting the proposal's handcrafted features takes as long as running the CNN} (\FeatureMsPerFrame{} against \CnnLatencyMsPerFrame~ms per frame); without its slowest feature group logistic regression needs less than half that time (Section~\ref{sec:speed}).
 \end{itemize}
 
 \section{Data}
-\subsection{AI4Mars, Curiosity Navcam}
-AI4Mars v0.6~\cite{ai4mars2022} contains crowdsourced pixel labels for images from four rovers. We use the Curiosity Navcam subset: \DevImages{} training images and \TestImages{} test images, all $1024\times1024$ grayscale. Each training mask merges the labels of at least three volunteers; each test mask merges the labels of up to three experts. A pixel is soil, bedrock, sand, big rock, or unlabeled. Unlabeled covers everything beyond 30~m, the rover's own hardware, and pixels where labelers disagreed.
+\subsection{AI4Mars patches and risk levels}
+AI4Mars v0.6~\cite{ai4mars2022} holds crowdsourced pixel labels for images from four rovers. We fit and validate on the Curiosity Navcam subset: \DevImages{} training images, with \TestImages{} test images, all $1024\times1024$ grayscale. A training mask merges the labels of at least three volunteers, a test mask those of up to three experts. A pixel is soil, bedrock, sand, big rock or unlabeled; unlabeled covers terrain beyond 30~m, the rover's own hardware and pixels where labelers disagreed, \UnlabeledPixelShare{} of all training pixels. Of the labeled pixels, \SoilLabeledShare{} are soil, \BedrockLabeledShare{} bedrock, \SandLabeledShare{} sand and \BigRockLabeledShare{} big rock.
 
-In the training masks \UnlabeledPixelShare{} of all pixels are unlabeled, and \FullyUnlabeledImages{} masks have no label at all. Of the labeled pixels, \SoilLabeledShare{} are soil, \BedrockLabeledShare{} bedrock, \SandLabeledShare{} sand and \BigRockLabeledShare{} big rock. Our proposal quoted an early count over the whole archive (3.2\% big rock). In the Curiosity Navcam masks we use, big rock is \BigRockPixelShare{} of all pixels.
+One image usually shows several terrain types, so we classify patches. Each image is cut into \PatchesPerImage{} non-overlapping $\PatchSize\times\PatchSize$ patches, and a patch is kept if at least \MinLabeledPercent{} of its pixels are labeled (\DevPatches{} of \DevCandidates{} candidates). A patch is labeled big rock if at least \HazardRulePercent{} of its labeled pixels are big rock and otherwise takes its most common terrain class; a plain majority vote would ignore a rock that covers a third of a patch. The four classes map to three risk levels by failure mode: big rock is \emph{hazard}; sand (slip, embedding) and bedrock (wheel wear) are \emph{caution}; soil is \emph{safe}. This grouping is a heuristic from mission history, not measured traversability. Hazard is \DevHazardShare{} of the training and validation patches (Table~\ref{tab:counts}).
 
-\subsection{Patches and risk levels}
-One image usually shows several terrain types, so we classify patches. Each image is cut into non-overlapping $\PatchSize\times\PatchSize$ patches, \PatchesPerImage{} per image. A patch is dropped if fewer than \MinLabeledPercent{} of its pixels are labeled, which leaves \DevPatches{} of \DevCandidates{} candidates (\DevKeptShare).
-
-A plain majority vote ignores a rock that covers a third of a patch. A patch is therefore labeled big rock if at least \HazardRulePercent{} of its labeled pixels are big rock, and otherwise takes its most common terrain class. The rule matters less than we assumed when we proposed it: big rock is already the most common class in \HazardByMajorityVote{} of the \DevHazard{} hazard patches, and the rule adds the remaining \HazardAddedByRule{} (\HazardAddedByRuleShare). The four terrain classes map to three risk levels by failure mode: big rock is \emph{hazard}; sand (slip, embedding) and bedrock (wheel wear) are \emph{caution}; soil is \emph{safe}. This grouping is a heuristic from mission history, not measured traversability, so we report macro-F1 at both the four-class and the three-level view. The rule has few edge cases: \PluralityTies{} patch has an exact tie between classes, and for \TierMajorityDisagreements{} patches a majority taken over risk levels instead of terrain classes would give a different answer.
-
-Table~\ref{tab:counts} gives the resulting counts. Hazard is \DevHazardShare{} of the training and validation patches.
-
-\begin{table}[t]
-\centering\small
+\begin{table}[!ht]
+\centering\tablesize
 \tab{table_counts}
-\caption{Images and patches per split. The MER test set is listed separately because it comes from other rovers (Section~\ref{sec:testset}).}
+\caption{Images and patches per split. The MER test set comes from other rovers (Section~\ref{sec:testset}).}
 \label{tab:counts}
 \end{table}
 
-\subsection{Training and validation split}
-Navcam images are taken in sequences of overlapping frames, so a random split would put near-duplicates on both sides. We sort the training images by spacecraft clock, cut the timeline into \NumWindows{} windows of consecutive images, and draw \NumValWindows{} windows at random for validation (\ValImages{} images; \TrainImages{} remain for training). No image is in both sets, and no left/right stereo pair is separated.
-
-The windows are cut by image count, not at gaps in time, and we checked what that costs. None of the \SplitBoundaries{} boundaries between a training and a validation window coincides with a pause: the images on either side were taken between \SplitBoundaryMinGap{}~seconds and \SplitBoundaryMaxGapMinutes{}~minutes apart. \SplitBoundariesSameSequence{} boundaries cut through a single Navcam sequence, \SplitBoundariesSameStopOtherSequence{} separate two sequences taken at the same rover stop, and \SplitBoundariesStopChanged{} separate consecutive stops of one drive. As a result \ValImagesSharedStop{} validation images (\ValImagesSharedStopShare) were taken at a rover stop that also supplied training images. We kept the split and report validation results twice, once on all validation patches and once on a strict subset without those images. Section~\ref{sec:overlap} shows that it makes no measurable difference.
-
-\subsection{Hazard is unevenly spread over the mission}
+\subsection{A split over mission time, and where the hazard is}
 \label{sec:spread}
-The \DevHazard{} hazard patches sit in \HazardImages{} images taken at \HazardStops{} of the \DevStops{} rover stops, and the ten richest stops hold \HazardInTopTenStops{} of them. The number of hazard patches per window ranges from \HazardPerWindowMin{} to \HazardPerWindowMax{}, and \WindowsWithoutHazard{} windows have none (Figure~\ref{fig:timeline}).
+Navcam images come in sequences of overlapping frames, so a random split would put near-duplicates on both sides. We sort the training images by spacecraft clock, cut the timeline into \NumWindows{} \emph{windows} of consecutive images, and draw \NumValWindows{} windows at random for validation. No image and no stereo pair is split. The windows are cut by image count, not at pauses, so \ValImagesSharedStopShare{} of the validation images were taken at a rover stop (one value of the site and drive counters) that also supplied training images; Section~\ref{sec:operating} reports cross-validated recall without such images.
 
-The validation windows hold \ValHazard{} hazard patches. That is a poor draw: only \ValDrawPercentile{} of random draws of \NumValWindows{} windows hold as few, and the median draw holds \ValDrawMedianHazard. Hazard is \ValHazardShare{} of the validation patches against \TrainHazardShare{} in training, so precision and alert rate measured on validation do not carry over to the rest of the mission. This is why Section~\ref{sec:eval} adds cross-validation over all windows.
+Hazard is unevenly spread over the mission. The \DevHazard{} hazard patches sit in \HazardImages{} images taken at \HazardStops{} of the \DevStops{} rover stops, and the ten richest stops hold \HazardInTopTenStops{} of them. Per window the count ranges from \HazardPerWindowMin{} to \HazardPerWindowMax{} (Figure~\ref{fig:timeline}). The validation windows hold \ValHazard{} hazard patches, a poor draw: only \ValDrawPercentile{} of random draws of \NumValWindows{} windows hold as few. Hazard is \ValHazardShare{} of the validation patches against \TrainHazardShare{} in training, so precision measured on validation does not carry over to the rest of the mission. This is why Section~\ref{sec:eval} evaluates by cross-validation over all windows.
 
 \begin{figure}[t]
 \centering
-\fig{split_timeline}{0.95\linewidth}
-\caption{The \NumWindows{} time windows along the mission, the windows held out for validation, and the hazard patches in each.}
+\fig{split_timeline}{0.82\linewidth}
+\caption{The \NumWindows{} time windows of the mission, those held out for validation, and the hazard patches in each.}
 \label{fig:timeline}
 \end{figure}
 
 \subsection{The expert test set has almost no hazard patches}
 \label{sec:testset}
-AI4Mars ships the expert labels in three merges, named after how many of the three experts must have labeled a pixel: min1, min2 and min3. We planned to use min3, the strictest. Running our patch rule on it gives \TestHazard{} hazard patches among \TestPatches{}, and all \TestHazard{} come from a single image. We had planned for at least 500 patches per class.
+AI4Mars ships the expert labels in three merges, named after how many of the three experts must have labeled a pixel: min1, min2 and min3. We planned to use min3, the strictest, and to have at least 500 test patches per class. Running our patch rule on it gives \TestHazard{} hazard patches among \TestPatches{}, all from a single image. The strict merge is one reason: min3 keeps \MinThreePixelsKeptOfMinOne{} of the pixels that min1 labels but only \MinThreeBigRockKeptOfMinOne{} of its big-rock pixels, because big rocks are small and three hand-drawn outlines rarely coincide. The other is the test set itself: big rock is rarer in its \TestImages{} images (\TestBigRockPixelShareMinOne{} of all pixels under min1) than in training (\BigRockPixelShare). No alternative comes close to 500. Under min1 the set holds \MinOneCuriosityHazard{} hazard patches, from \MinOneCuriosityHazardImages{} images; the expert test set of the Spirit and Opportunity rovers (MER) adds \MinOneMerHazard{} under min1 and \MinThreeMerHazard{} under min3, the latter from \MinThreeMerHazardImages{} images.
 
-The strict merge is one reason. Min3 keeps \MinThreePixelsKeptOfMinOne{} of the pixels that min1 labels but only \MinThreeBigRockKeptOfMinOne{} of its big-rock pixels, because big rocks are small and three hand-drawn outlines rarely coincide; under min1 there are \MinOneCuriosityHazard{} hazard patches in \MinOneCuriosityHazardImages{} images. The other reasons are the size and content of the test set. At the hazard rate of the training data its \TestImages{} images would yield about \ExpectedTestHazardMinThree{} to \ExpectedTestHazardMinOne{} hazard patches, and big rock is rarer in the test images (\TestBigRockPixelShareMinOne{} of pixels under min1) than in training (\BigRockPixelShare).
-
-Table~\ref{tab:testoptions} lists the alternatives, including the expert test set of the Spirit and Opportunity rovers (MER). No combination comes close to 500. With the \MinThreePooledHazard{} pooled min3 patches, a model that caught 90\% of them would have a 95\% interval of \MinThreeNinetyInterval{} if the patches were independent. They are not: the \MinThreePooledHazard{} patches come from \MinThreePooledHazardImages{} images.
-
-We draw two conclusions. First, the expert test set can check safe and caution performance, but it cannot measure hazard recall, whichever merge is used. Second, MER patches are not a substitute for Curiosity patches. They come from different rovers, cameras and sites, so recall on them measures transfer across missions. We report Curiosity and MER hazard results separately and never as one number.
-
-\begin{table}[t]
-\centering\small
-\tab{table_test_options}
-\caption{Hazard patches available in the expert test sets under each label merge, with the same patch rule as for training; in parentheses the number of images that hold them. The last column is the 95\% Wilson interval a model would get if it caught 90\% of the pooled patches, assuming independent patches.}
-\label{tab:testoptions}
-\end{table}
-
-A second property of the test set matters for interpretation: its images are not unseen scenes. No test image was taken within an hour of a training or validation image, so the set appears to be held out by imaging day. But the rover often stays at one stop for several days, and \TestImagesSharedStop{} of the \TestImages{} test images (\TestImagesSharedStopShare) were taken at a stop that also has training or validation images (\TestImagesSharedStopTrainOnly{} for the training split alone). Whatever the stop, \TestImagesWithinOneSol{} of the \TestImages{} were taken within one sol of a training or validation image. Test results therefore partly reflect ground the model has already seen, whereas our validation windows are blocks of unseen mission time.
+We keep min3, as planned. The expert test set can then check safe and caution performance but cannot measure hazard recall, whichever merge is used. And MER patches are no substitute: they come from other rovers, cameras and sites, so recall on them measures transfer across missions; we report the two separately. Nor are the test images unseen scenes. None was taken within an hour of a training or validation image, but \TestImagesSharedStop{} of the \TestImages{} (\TestImagesSharedStopShare) were taken at a rover stop that also has training or validation images, among them the one image with all \TestHazard{} hazard patches.
 
 \section{Methods}
-\subsection{Features for the classical models}
-Logistic regression and the random forest do not see pixels. Each patch is reduced to \FeatureCount{} numbers, the feature set fixed in our proposal:
-\begin{itemize}\setlength{\itemsep}{0pt}
-\item a 16-bin histogram of the intensities;
-\item their mean, standard deviation, skewness and excess kurtosis;
-\item the mean, standard deviation and 90th percentile of the Sobel gradient magnitude, and the Canny edge density (Gaussian $\sigma=1$, hysteresis thresholds at 10\% and 20\% of the 8-bit range);
-\item a 10-bin histogram of uniform local binary patterns (8 neighbours at radius 1);
-\item contrast, homogeneity, energy and correlation of the gray-level co-occurrence matrix at pixel distances 1 and 3, on 32 gray levels and averaged over four directions.
-\end{itemize}
-Navcam images are grayscale, so there are no color features. Features are standardized inside the logistic-regression pipeline, on the rows a model is fit on. To see what each of the five groups contributes, we also run logistic regression on each group alone and on all groups but one.
+\subsection{Features and models}
+\label{sec:models}
+The classical models see each patch as the \FeatureCount{} features fixed in our proposal, in five groups: a 16-bin histogram of the intensities; their mean, standard deviation, skewness and excess kurtosis; the mean, standard deviation and 90th percentile of the Sobel gradient magnitude with the Canny edge density; a 10-bin histogram of uniform local binary patterns (8 neighbors, radius 1); and contrast, homogeneity, energy and correlation of the gray-level co-occurrence matrix at distances 1 and 3 (32 gray levels, four directions averaged). Navcam images are grayscale, so there are no color features.
 
-\subsection{Models}
-All models predict the four terrain classes. The probability of a risk level is the sum over its terrain classes, so the hazard score is the predicted probability of big rock.
+All models predict the four terrain classes. The probability of a risk level is the sum over its classes, so the hazard score is the predicted probability of big rock.
 
-\textbf{Logistic regression} is multinomial with an L2 penalty ($C=\LogregC$) and balanced class weights. It has \LogregParameters{} parameters, counting the standardization.
+\textbf{Logistic regression} is multinomial with an L2 penalty ($C=\LogregC$), balanced class weights and standardized features: \LogregParameters{} stored numbers, the weights and the constants that standardize the features. \textbf{The random forest} has \ForestTrees{} trees with at least \ForestMinLeaf{} patches per leaf and class weights balanced within each tree's bootstrap sample. As fitted it has \ForestNodesMillions{} million nodes, which would take most of a flight computer's memory (Section~\ref{sec:speed}), so we also fit a \emph{compact forest}: \ForestCompactTrees{} trees of depth at most \ForestCompactDepth{} with at least \ForestCompactLeaf{} patches per leaf.
 
-\textbf{Random forest} has \ForestTrees{} trees, at least \ForestMinLeaf{} patches per leaf and class weights balanced within each tree's bootstrap sample. We did not tune it; as fitted it has \ForestNodesMillions{} million nodes. Because that is far beyond a flight computer, we also fit a \emph{compact forest}: \ForestCompactTrees{} trees of depth at most \ForestCompactDepth{} with at least \ForestCompactLeaf{} patches per leaf.
-
-\textbf{CNN.} \todo{architecture and training.}
+\textbf{The CNN} reads the raw patch. It has four blocks of $3\times3$ convolution, batch normalization and ReLU with 32, 64, 128 and 128 channels. The first convolution has stride 2 and each later block starts with $2\times2$ max pooling, so the feature map is $8\times8$ when it is averaged over space and passed to one linear layer: \CnnParameters{} parameters. It is trained from scratch for \CnnEpochs{} epochs with AdamW (weight decay $10^{-4}$) and a one-cycle learning rate that peaks at \CnnLearningRate, in batches of \CnnBatchSize; each batch is mirrored left to right with probability 0.5. For the class imbalance, hazard patches are drawn \CnnHazardOversample{} times as often as the others and the cross-entropy loss weights each class by the inverse square root of its frequency under that sampling. To save time, a network is fitted on every hazard patch and at most \CnnCapPerImage{} others per image (\CnnFitPatchesMin{} to \CnnFitPatchesMax{} patches per fold) and scored on all of its held-out fold; the classical models are fitted on all patches (Section~\ref{sec:ablation} tests this cap).
 
 \subsection{Evaluation}
 \label{sec:eval}
-\paragraph{Metrics.} Hazard is the positive class. We report the precision--recall curve of the hazard score and its area (AUPRC), accuracy over the three risk levels, macro-F1 over the classes present at both label levels, and confusion matrices at the three risk levels. Two operating points get most of the attention.
+\paragraph{Operating points.} Hazard is the positive class. We report the precision--recall curve of the hazard score and its area (AUPRC), and two kinds of operating point. The first is the safety setting from our proposal: the score threshold that catches \TargetRecallPercent{} of the hazard patches. A patch is \emph{flagged} when its hazard score is at or above the threshold. What matters at this setting is its cost, the share of all patches flagged. The second is for comparing models: recall at the \TargetRecallPercent{} threshold is fixed by construction, and recall at the default decision (each patch gets its most probable risk level) depends on where that decision falls on a model's curve, so we report hazard recall at fixed alert budgets, when 5\%, 10\% or 20\% of all patches may be flagged.
 
-The first is the safety setting from the proposal: the score threshold that catches \TargetRecallPercent{} of the hazard patches. What matters there is its cost, the share of all patches that gets flagged. A detector that flags most of the terrain is useless to a planner however high its recall.
+\paragraph{Cross-validation over mission time.} We group the \NumWindows{} windows at random into \NumFolds{} folds of \WindowsPerFold, the first being the validation split. Each fold is scored by a model fitted on the other four, so every patch is predicted once by a model that never saw its window, and hazard recall is estimated on all \DevHazard{} hazard patches instead of \ValHazard. The patches of a fold are flagged at the threshold that reaches \TargetRecallPercent{} recall on the other four folds, each scored by the model that held it out. We call this threshold \emph{transferred}. Unlike a threshold \emph{tuned} on the scored patches themselves, it can land above or below the target; it assumes that the five models score on one scale.
 
-The second is for comparing models. Recall at the \TargetRecallPercent{} threshold is fixed by construction, and recall at the default decision (each patch gets its most probable class) depends on where that decision happens to fall on a model's precision--recall curve, so neither can rank models. We therefore also report hazard recall at fixed alert budgets: the recall when 5\%, 10\% or 20\% of all patches may be flagged.
+\paragraph{Forward check.} Cross-validation scores every stretch of the mission with a model that has seen terrain on both sides of it; a rover has only seen what lies behind it. As a check we fit one model on windows \ForwardFitWindows, choose its threshold on windows \ForwardCalibrationWindows, and apply both to windows \ForwardEvalWindows.
 
-\paragraph{Tuned and transferred thresholds.} A threshold chosen and scored on the same patches reaches \TargetRecallPercent{} by construction, so it says nothing about how well the threshold carries over. What a rover would see is a threshold chosen on some terrain and applied to other terrain, where recall can land above or below the target. We report both and call them \emph{tuned} and \emph{transferred}.
+\paragraph{Uncertainty.} Patches of one image tend to be right or wrong together, and so do images of one stretch of terrain. We therefore bootstrap whole windows (\BootstrapReplicates{} replicates) and report 95\% percentile intervals, choosing thresholds again in every replicate. Two models are compared on paired replicates (the same windows); a difference is \emph{resolved} when its interval excludes zero.
 
-\paragraph{Cross-validation over mission time.} We group the \NumWindows{} windows into \NumFolds{} folds of \WindowsPerFold{}, such that the first fold is exactly the validation split above. The folds hold \FoldHazardList{} hazard patches. Each fold is scored by a model fit on the other four, so every patch is predicted once by a model that never saw its window, and hazard recall is estimated on all \DevHazard{} hazard patches instead of \ValHazard. The threshold of a fold is chosen on the held-out scores of the other four folds: it reaches \TargetRecallPercent{} recall on terrain that is not the fold, and its result on the fold is the transferred one. Those scores come from the four other models, and the pooled curves rank the scores of all five models together. Both steps treat the five models, each fit on four fifths of the same data, as interchangeable; the forward check below does not need that assumption.
+\paragraph{Hyperparameters.} The settings of Section~\ref{sec:models} are the first we trained in full; none was chosen by its results. To see how much they matter, we change one at a time and repeat the cross-validation (Section~\ref{sec:hyper}): the inverse penalty $C$ of logistic regression from $10^{-3}$ to $10^{2}$; \ForestHyperSettings{} of the forest; \CnnHyperSettings{} of the CNN. Each variant is compared with these \emph{reference} settings on paired replicates.
 
-Fold boundaries cut through rover stops just as the validation boundaries do: \CvImagesSharedStop{} images (\CvImagesSharedStopShare; \CvHazardSharedStop{} hazard patches) were taken at a stop that also supplied images to the folds their model was fit on. We report results with and without them.
-
-\paragraph{Forward check.} Cross-validation scores every stretch of the mission with a model that has seen terrain on both sides of it. A rover has only seen what lies behind it. As a check we fit one model on windows \ForwardFitWindows, choose its threshold on windows \ForwardCalibrationWindows, and apply both to windows \ForwardEvalWindows.
-
-\paragraph{Uncertainty.} Patches from one image tend to be classified correctly or wrongly together, and so do images from one rover stop and stops within one stretch of terrain. The split and the folds were drawn window by window, so the window is the unit that varies. We resample whole windows with replacement (\BootstrapReplicates{} replicates) and report 95\% percentile intervals; for a tuned or transferred operating point the thresholds are chosen again in every replicate. Validation has only \NumValWindows{} windows, too few for a reliable interval, which is one more reason the cross-validated numbers are our headline. Differences between two models are judged on paired replicates: both models scored on the same resampled windows.
-
-\subsection{Sensitivity to the hazard rule}
-The \HazardRulePercent{} rule is a choice, so we repeat training with 10\% and 30\%. The set of kept patches does not depend on the rule, only their labels do: \DevHazardAtTen{}, \DevHazardAtTwenty{} and \DevHazardAtThirty{} hazard patches at 10\%, 20\% and 30\%. Each model goes through the cross-validation once per rule, and its held-out predictions are scored against the labels under each of the three rules.
-
-\subsection{Compute cost}
-\label{sec:compute}
-We report two costs per model. \emph{Size} is what a deployed model has to store: 4 bytes per parameter for logistic regression, and 16 bytes per tree node for a forest (feature index, threshold and two child indices, or four class probabilities in a leaf). \emph{Latency} is the time to score one Navcam frame, that is \PatchesPerImage{} patches, on a single thread. A classical model cannot score a patch before its features exist, so its latency is feature extraction plus prediction. We time scikit-image features and scikit-learn models on one core of a laptop (\ComputeCpu), taking the fastest of \ComputeRepeats{} passes over \ComputeTimedPatches{} validation patches. A model that uses only some feature groups is charged for those groups. These timings rank the models by cost on one machine and one implementation. They do not predict the latency of flight software on a RAD750. \todo{CNN: parameters, multiply--accumulates, latency measured the same way.}
+\paragraph{Compute cost.}\label{sec:compute} \emph{Size} is what a deployed model stores, at 4 bytes per number and 16 bytes per tree node. \emph{Latency} is the time to score one Navcam frame, \PatchesPerImage{} patches, on a single thread of a laptop CPU (\ComputeCpu), from pixels to probabilities: feature extraction plus prediction for the classical models (scikit-image and scikit-learn), one forward pass for the CNN (PyTorch), for which we also count multiply--accumulate operations. We keep the fastest of \ComputeRepeats{} passes.
 
 \section{Results}
-All numbers in this section come from the \CvPatches{} training and validation patches. No model has been run on the expert test set.
-
 \subsection{Ranking hazard patches}
-Table~\ref{tab:ranking} compares the two classical models on how well their hazard score ranks patches, pooled over the \NumFolds{} held-out folds. Hazard is \DevHazardShare{} of the patches, so a random score has an AUPRC of about \ChanceAuprc.
+\label{sec:ranking}
+Hazard is \DevHazardShare{} of the patches, so a random score has an AUPRC of about \ChanceAuprc. All three models rank hazard patches far better than that, and pooled over the mission the CNN ranks them best (Table~\ref{tab:ranking}, Figure~\ref{fig:pr}). When 10\% of all patches may be flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches, the forest \ForestCvRecallAtTen{} and the CNN \CnnCvRecallAtTen. On the same resampled windows the forest is ahead of logistic regression by \ForestMinusLogregRecallAtTen{} percentage points, resolved at this budget only: not at 5\% or 20\%, nor in AUPRC (\ForestMinusLogregAuprc). The CNN is ahead of the forest by \CnnMinusForestRecallAtTen{} points of recall and by \CnnMinusForestAuprc{} in AUPRC; its lead over either classical model is resolved in AUPRC and at all three alert budgets.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_ranking}
 \caption{Cross-validated ranking quality, pooled over all \CvWindows{} time windows (\DevHazard{} hazard patches). Recall is in percent. Brackets are 95\% intervals from resampling windows.}
 \label{tab:ranking}
@@ -157,140 +125,97 @@ Table~\ref{tab:ranking} compares the two classical models on how well their haza
 
 \begin{figure}[t]
 \centering
-\fig{hazard_pr_cv5}{0.6\linewidth}
-\caption{Precision--recall curves of the hazard score under cross-validation. Precision is on a log scale; the horizontal dashed line is the hazard prevalence, the precision of flagging patches at random. The vertical dashed line is the \TargetRecallPercent{} recall target, and the open markers are each model's point at that recall with the threshold chosen on the pooled scores themselves.}
+\fig{hazard_pr_cv5}{0.72\linewidth}
+\caption{Precision--recall curves of the hazard score under cross-validation (precision on a log scale). Dashed lines: the hazard prevalence and the \TargetRecallPercent{} recall target. Open markers: each model at that recall, threshold tuned on the pooled scores.}
 \label{fig:pr}
 \end{figure}
 
-Both models rank hazard patches far better than chance, and neither ranks them well (Figure~\ref{fig:pr}). When 10\% of all patches may be flagged, logistic regression catches \LogregCvRecallAtTen{} of the hazard patches and the forest \ForestCvRecallAtTen. Scored on the same resampled windows, the forest is ahead by \ForestMinusLogregRecallAtTen{} percentage points: a real difference, and a small one. The difference in AUPRC (\ForestMinusLogregAuprc) is not resolved.
-
-\paragraph{The default decision says little.} If every patch simply gets its most probable class (Figure~\ref{fig:confusion}), logistic regression catches \LogregArgmaxRecall{} of the hazard patches at a precision of \LogregArgmaxPrecision, and the forest \ForestArgmaxRecall{} at \ForestArgmaxPrecision. The two models rank patches almost equally well (Table~\ref{tab:ranking}), yet their default decisions sit at opposite ends of the precision--recall curve. A comparison at the default decision would compare operating points, not models, which is why we use fixed alert budgets. Accuracy over the three levels is \LogregAccuracy{} and \ForestAccuracy, and macro-F1 \LogregMacroF{} and \ForestMacroF; over the four terrain classes macro-F1 is \LogregTerrainMacroF{} and \ForestTerrainMacroF.
-
-\begin{figure}[t]
-\centering
-\fig{confusion_logreg_cv5}{0.36\linewidth}\hspace{0.06\linewidth}\fig{confusion_rf_cv5}{0.36\linewidth}
-\caption{Confusion matrices at the default decision (most probable risk level), pooled over the held-out folds. Each row sums to 100\%; counts are patches.}
-\label{fig:confusion}
-\end{figure}
+At the default decision, where every patch gets its most probable risk level, logistic regression catches \LogregArgmaxRecall{} of the hazard patches at a precision of \LogregArgmaxPrecision, the forest \ForestArgmaxRecall{} at \ForestArgmaxPrecision{} and the CNN \CnnArgmaxRecall{} at \CnnArgmaxPrecision; accuracy over the three risk levels is \LogregAccuracy, \ForestAccuracy{} and \CnnAccuracy, and macro-F1 \LogregMacroF, \ForestMacroF{} and \CnnMacroF.
 
 \subsection{Operating at \TargetRecallPercent{} recall}
 \label{sec:operating}
-Table~\ref{tab:operating} shows what the safety setting costs. To catch \TargetRecallPercent{} of the hazard patches, both models have to flag about four patches in ten: \LogregCvFlagged{} for logistic regression and \ForestCvFlagged{} for the forest, at a precision of \LogregCvPrecision{} and \ForestCvPrecision{} respectively. At this operating point the forest's advantage is gone: with each model's threshold tuned on the pooled scores, the difference in the share of patches flagged is \ForestMinusLogregFlagged{} points.
-
-On average the thresholds carry over. Chosen on four folds and applied to the fifth, they deliver \LogregCvRecall{} and \ForestCvRecall{} recall against the target of \TargetRecallPercent.
+Table~\ref{tab:operating} shows what the safety setting costs. To catch \TargetRecallPercent{} of the hazard patches, the classical models have to flag about four patches in ten: \LogregCvFlagged{} for logistic regression and \ForestCvFlagged{} for the forest, both at a precision of \LogregCvPrecision. The CNN reaches the target with \CnnCvFlagged{} of the patches flagged, at a precision of \CnnCvPrecision. We compare the shares on paired replicates with thresholds tuned on the pooled scores: the forest shows no advantage at this operating point (\ForestMinusLogregFlagged{} points against logistic regression), and the CNN flags fewer patches than the forest by a resolved margin (\CnnMinusForestFlagged{} points). Pooled, the transferred thresholds land near the target almost by construction (\LogregCvRecall, \ForestCvRecall{} and \CnnCvRecall): each is chosen on four fifths of the same scores. What they deliver on a given fold varies: the CNN's recall ranges from \CnnFoldRecallMin{} to \CnnFoldRecallMax.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_operating}
-\caption{Cross-validated result at the transferred threshold: each fold is decided at the threshold that reaches \TargetRecallPercent{} recall on the other four folds. Brackets are 95\% intervals from resampling windows, with thresholds chosen again in every replicate. The last two columns cover the \WindowsJudged{} windows that hold at least \WindowMinHazard{} hazard patches.}
+\caption{Cross-validated result at the transferred thresholds (Section~\ref{sec:eval}). Brackets are 95\% intervals from resampling windows. The last two columns cover the \WindowsJudged{} windows that hold at least \WindowMinHazard{} hazard patches.}
 \label{tab:operating}
 \end{table}
 
-\paragraph{The average hides weak stretches.} The pooled recall is an average over the mission. Figure~\ref{fig:windows} shows it window by window, for the \WindowsJudged{} windows that hold at least \WindowMinHazard{} hazard patches. Logistic regression falls below 90\% in \LogregWindowsBelowNinety{} of them and the forest in \ForestWindowsBelowNinety. The worst is window~\LogregWorstWindow{} (\LogregWorstWindowHazard{} hazard patches), where logistic regression catches \LogregWorstWindowRecall{} and the forest \ForestWorstWindowRecall. The cost is just as uneven: the share of patches flagged ranges from \LogregFlaggedMin{} to \LogregFlaggedMax{} across windows for logistic regression. On some terrain the detector is almost silent, and on other terrain it flags nearly everything.
+\paragraph{The average hides weak windows.} Figure~\ref{fig:windows} shows recall window by window, for the \WindowsJudged{} windows that hold at least \WindowMinHazard{} hazard patches. Recall falls below 90\% in \LogregWindowsBelowNinety{} of them for logistic regression, \ForestWindowsBelowNinety{} for the forest and \CnnWindowsBelowNinety{} for the CNN. The worst window of the classical models is window~\LogregWorstWindow{} (\LogregWorstWindowHazard{} hazard patches), where logistic regression catches \LogregWorstWindowRecall{} and the forest \ForestWorstWindowRecall; the CNN's worst is window~\CnnWorstWindow, at \CnnWorstWindowRecall. The cost is as uneven as the recall: across all \CvWindows{} windows the share of patches flagged ranges from \LogregFlaggedMin{} to \LogregFlaggedMax{} for logistic regression and from \CnnFlaggedMin{} to \CnnFlaggedMax{} for the CNN. On some terrain a detector is almost silent, and on other terrain it flags most of what it sees.
 
 \begin{figure}[t]
 \centering
-\fig{window_recall_cv5}{0.95\linewidth}
-\caption{Hazard recall and share of patches flagged in each time window, at the transferred threshold of the window's fold.}
+\fig{window_recall_cv5}{0.84\linewidth}
+\caption{Hazard recall and share of patches flagged in each time window, at the transferred threshold of its fold.}
 \label{fig:windows}
 \end{figure}
 
-\begin{table}[t]
-\centering\small
-\tab{table_folds}
-\caption{Per fold: hazard patches, their share of the fold, and each model's AUPRC, transferred recall and share of patches flagged. Fold 0 is the validation split. AUPRC tracks the hazard share, so it is not comparable across folds.}
-\label{tab:folds}
-\end{table}
+\paragraph{Forward in time.} The forward models catch \LogregForwardRecall{} (logistic regression), \ForestForwardRecall{} (forest) and \CnnForwardRecall{} (CNN) of the \ForwardHazard{} hazard patches in windows \ForwardEvalWindows, all short of the \TargetRecallPercent{} target. Most of the shortfall belongs to this stretch of terrain: under cross-validation the transferred thresholds catch \LogregCvRecallOnForwardWindows, \ForestCvRecallOnForwardWindows{} and \CnnCvRecallOnForwardWindows{} there while flagging fewer patches. At 10\% flagged the forward models are level or behind (\LogregForwardRecallAtTen, \ForestForwardRecallAtTen{} and \CnnForwardRecallAtTen, against a cross-validated \LogregCvRecallAtTenOnForwardWindows, \ForestCvRecallAtTenOnForwardWindows{} and \CnnCvRecallAtTenOnForwardWindows); they were fitted on \ForwardFitWindowCount{} windows against \CvFitWindowCount, so this gap is not evidence about the direction of time. On this stretch the CNN has no lead in recall under either protocol, and to reach \TargetRecallPercent{} recall its forward model would have to flag \CnnForwardTunedFlagged{} of the patches against \LogregForwardTunedFlagged{} for logistic regression; it keeps the highest AUPRC. With \ForwardRichestWindowHazard{} of the \ForwardHazard{} hazard patches in window~\ForwardRichestWindow, the CNN's worst, we give no interval.
 
-\paragraph{Forward in time.} Fit on windows \ForwardFitWindows{} with the threshold chosen on windows \ForwardCalibrationWindows, the models catch \LogregForwardRecall{} (logistic regression) and \ForestForwardRecall{} (forest) of the \ForwardHazard{} hazard patches in windows \ForwardEvalWindows. Both fall short of the \TargetRecallPercent{} they were tuned for, the forest by more. The shortfall belongs to this stretch of terrain and not to the direction of time: under cross-validation, where each model has also seen later terrain, recall on the same windows is \LogregCvRecallOnForwardWindows{} and \ForestCvRecallOnForwardWindows. The forward check therefore gives no reason to distrust the cross-validation. These windows are few, and \ForwardRichestWindowHazard{} of their \ForwardHazard{} hazard patches sit in window~\ForwardRichestWindow, so we give no interval.
+\paragraph{Scene overlap and the validation split.}\label{sec:overlap} Leaving out the \CvStrictDroppedPatches{} patches (\CvStrictDroppedHazard{} hazard) taken at a rover stop that their model also trained on moves the transferred recall by less than half a point for every model. The validation split alone would have misled us about AUPRC: it is \LogregValAuprc, \ForestValAuprc{} and \CnnValAuprc{} there, against \LogregCvAuprc, \ForestCvAuprc{} and \CnnCvAuprc{} under cross-validation, because the split holds less than half the hazard share of the training windows (Section~\ref{sec:spread}) and precision scales with that share; recall at 10\% flagged is not lower there.
 
-\paragraph{Scene overlap does not matter.}\label{sec:overlap} Leaving out the \CvStrictDroppedPatches{} patches (\CvStrictDroppedHazard{} hazard) taken at a rover stop that their model also trained on changes the transferred recall of logistic regression from \LogregCvRecall{} to \LogregCvStrictRecall{} and of the forest from \ForestCvRecall{} to \ForestCvStrictRecall. On the validation split alone the AUPRC moves from \LogregValAuprc{} to \LogregValStrictAuprc{} and from \ForestValAuprc{} to \ForestValStrictAuprc{} when the \ValImagesSharedStop{} shared-stop images are dropped.
+\subsection{Sensitivity to the hazard rule and to the features}
+\label{sec:ablation}
+\paragraph{Hazard rule.} The \HazardRulePercent{} rule is a choice, so each model went through the cross-validation again with labels made under a 10\% and a 30\% rule, which changes the label of \LabelsChangedAtTen{} and \LabelsChangedAtThirty{} of the \CvPatches{} patches, and its held-out predictions were scored against the labels of each rule. The rule used for training makes almost no difference: scored against the 20\% labels, recall at 10\% flagged moves by \LogregTrainRuleRecallSpread{} points for logistic regression, \ForestTrainRuleRecallSpread{} for the forest and \CnnTrainRuleRecallSpread{} for the CNN. The rule used for scoring matters more, plausibly because a stricter rule leaves fewer and larger rocks: with training and scoring under one rule, recall at 10\% flagged rises from \LogregMatchedRecallAtTenAtTen{} under the 10\% rule to \LogregMatchedRecallAtTenAtThirty{} under the 30\% rule for logistic regression, from \ForestMatchedRecallAtTenAtTen{} to \ForestMatchedRecallAtTenAtThirty{} for the forest and from \CnnMatchedRecallAtTenAtTen{} to \CnnMatchedRecallAtTenAtThirty{} for the CNN, and the share flagged for \TargetRecallPercent{} recall falls for all three. The order of the models in recall at 10\% flagged is the same under every rule (all nine combinations: \texttt{results/README.md}).
 
-\subsection{Why validation alone would have misled us}
-On the validation split the same models reach an AUPRC of \LogregValAuprc{} and \ForestValAuprc{}, well below the cross-validated \LogregCvAuprc{} and \ForestCvAuprc. The models are not worse there. Validation holds half as many hazard patches per patch as the rest of the data (Section~\ref{sec:spread}), and precision scales with that share (Table~\ref{tab:folds}).
+\paragraph{Feature groups.} Refitting logistic regression on each feature group alone, and on all groups but one, shows where the signal is (table in \texttt{results/README.md}). The \BestSingleGroup{} features alone, \BestSingleGroupCount{} numbers per patch, reach \BestSingleGroupRecallAtTen{} recall at 10\% flagged, against \LogregCvRecallAtTen{} for all \FeatureCount. No single group is indispensable. Removing the \MostNeededGroup{} features costs the most recall, and AUPRC falls from \LogregCvAuprc{} to \MostNeededGroupAuprc; on paired replicates both losses are resolved (\NoLbpMinusLogregRecallAtTen{} points, \NoLbpMinusLogregAuprc). Removing the \LeastNeededGroup{} features costs the least, \LeastNeededGroupLoss{} points. Fitting logistic regression under the CNN's cap of \LogregCapPerImage{} non-hazard patches per image changes neither AUPRC nor recall at 10\% flagged measurably (\CapMinusLogregAuprc; \CapMinusLogregRecallAtTen{} points).
 
-\subsection{Sensitivity to the hazard rule}
-Table~\ref{tab:sensitivity} repeats the cross-validation with the hazard rule at 10\% and at 30\%. Moving the rule changes the label of \LabelsChangedAtTen{} patches (10\%) or \LabelsChangedAtThirty{} patches (30\%) out of \CvPatches.
+\subsection{Effect of the hyperparameters}
+\label{sec:hyper}
+Table~\ref{tab:hyper} changes one setting at a time and repeats the cross-validation of Section~\ref{sec:eval}. Logistic regression does not depend on its penalty: over five orders of magnitude of $C$, recall at 10\% flagged moves by at most \LogregHyperLargestMove{} points and no change is resolved. The forest is almost as flat: with 100 trees instead of \ForestTrees{} recall changes by \FewerTreesMinusForestRecallAtTen{} points, and no leaf size moves it resolvably. Larger leaves do make the forest smaller and its tail better: with at least 50 patches per leaf it has \ForestLeafFiftyTimesSmaller{} times fewer nodes, and the share flagged for \TargetRecallPercent{} recall changes by \LeafFiftyMinusForestFlagged{} points. The CNN with half the channels (\CnnHalfWidthParameters{} parameters, a quarter) changes AUPRC by \HalfWidthMinusCnnAuprc{} and recall by \HalfWidthMinusCnnRecallAtTen{} points, both resolved, the second barely. No single setting changes the order of the models: the best classical variant reaches \HyperBestClassicalRecallAtTen{} and the weakest CNN variant \HyperWorstCnnRecallAtTen. We ran this study after the test evaluation of Section~\ref{sec:testresults} and chose nothing with it: no other number in this report depends on it.
 
 \begin{table}[t]
-\centering\small
-\tab{table_sensitivity}
-\caption{Cross-validation under three hazard rules. Rows: the rule that labeled the patches a model was fit on. Columns within each block: the rule that labels the held-out patches it is scored on. Recall at 10\% is the hazard recall, in percent, with 10\% of the patches flagged. Flagged is the share of patches, in percent, that must be flagged to reach \TargetRecallPercent{} recall, with the threshold chosen on the scored patches themselves.}
-\label{tab:sensitivity}
+\centering\tablesize
+\tab{table_hyperparameters}
+\caption{One setting of each model changed at a time, under the same cross-validation. Recall is hazard recall (\%) at 10\% flagged. An asterisk marks a resolved difference from the model's reference configuration.}
+\label{tab:hyper}
 \end{table}
-
-The rule used for training makes almost no difference. Scored against the 20\% labels, logistic regression's AUPRC lies between \LogregTrainRuleAuprcMin{} and \LogregTrainRuleAuprcMax{} whichever rule labeled its training patches, and its recall at 10\% flagged moves by \LogregTrainRuleRecallSpread{} points. For the forest the figures are \ForestTrainRuleAuprcMin{} to \ForestTrainRuleAuprcMax{} and \ForestTrainRuleRecallSpread{} points.
-
-The rule used for scoring matters more: a stricter rule leaves fewer and larger rocks, and those are easier to find. With training and scoring under one rule, logistic regression's recall at 10\% flagged rises from \LogregMatchedRecallAtTenAtTen{} under the 10\% rule to \LogregMatchedRecallAtTenAtThirty{} under the 30\% rule, and the share of patches it must flag for \TargetRecallPercent{} recall falls from \LogregMatchedFlaggedAtTen{} to \LogregMatchedFlaggedAtThirty. The forest moves from \ForestMatchedRecallAtTenAtTen{} to \ForestMatchedRecallAtTenAtThirty{} and from \ForestMatchedFlaggedAtTen{} to \ForestMatchedFlaggedAtThirty. AUPRC does not follow the same pattern for both models: it rises slightly with a stricter rule for logistic regression and stays flat for the forest. A stricter rule also lowers the share of positives, which by itself lowers AUPRC. In recall at 10\% flagged the forest stays ahead of logistic regression under every rule. Going from the 10\% rule to the 30\% rule moves each model's recall at 10\% flagged by \MatchedRuleShiftMin{} to \MatchedRuleShiftMax{} points, which stays inside the interval of its estimate in Table~\ref{tab:ranking} and leaves the comparison between the two models as it was.
-
-\subsection{Which features carry the signal}
-Table~\ref{tab:ablation} takes the feature set apart. \IfFileExists{generated/table_ablation.tex}{The \BestSingleGroup{} features alone, \BestSingleGroupCount{} numbers per patch, reach \BestSingleGroupRecallAtTen{} recall at 10\% flagged, against \LogregCvRecallAtTen{} for all \FeatureCount. No single group is indispensable. Removing the \MostNeededGroup{} features costs the most, \MostNeededGroupLoss{} points of recall at 10\% flagged, and removing the \LeastNeededGroup{} features costs \LeastNeededGroupLoss{} points.}{\todo{run the feature-group ablations.}}
-
-\begin{table}[t]
-\centering\small
-\tab{table_ablation}
-\caption{Logistic regression under the same cross-validation on parts of the feature set: each group alone, and all groups but that one. Recall is hazard recall in percent with 10\% of the patches flagged. Time is feature extraction per patch on one thread (Section~\ref{sec:compute}).}
-\label{tab:ablation}
-\end{table}
-
-Two training choices mattered less than we expected. Predicting the three risk levels directly instead of the four terrain classes gives logistic regression an AUPRC of \LogregTierAuprc{} and \LogregTierRecallAtTen{} recall at 10\% flagged, against \LogregCvAuprc{} and \LogregCvRecallAtTen: on the same resampled windows the AUPRC is lower by a resolved amount (\TierMinusLogregAuprc) and the recall is not (\TierMinusLogregRecallAtTen{} points). Fitting on every hazard patch but at most \LogregCapPerImage{} other patches per image gives \LogregCapAuprc{} and \LogregCapRecallAtTen, with neither difference resolved (\CapMinusLogregAuprc{} and \CapMinusLogregRecallAtTen{} points).
 
 \subsection{Model size and speed}
 \label{sec:speed}
-Logistic regression has \LogregParameters{} parameters (\LogregSize). The forest as fitted has \ForestNodesMillions{} million nodes; at 16 bytes per node that is \ForestSize, about the whole memory of a RAD750. Most of that size buys little. The compact forest has \ForestCompactNodesMillions{} million nodes (\ForestCompactSize), \ForestCompactTimesSmaller{} times fewer. On the same resampled windows its AUPRC is lower than the full forest's by \CompactMinusForestAuprc, a resolved difference, and its recall at 10\% flagged by \CompactMinusForestRecallAtTen{} points, which is not. At the \TargetRecallPercent{} operating point it flags \ForestCompactFlagged{} of the patches; with thresholds tuned on the pooled scores the difference to the full forest is \CompactMinusForestFlagged{} points.
+Logistic regression stores \LogregParameters{} numbers (\LogregSize). The forest as fitted has \ForestNodesMillions{} million nodes, at 16 bytes per node \ForestSize, most of a RAD750's 256~MB, and most of that size buys little: for the compact forest, with \ForestCompactTimesSmaller{} times fewer nodes (\ForestCompactSize), recall at 10\% flagged changes by \CompactMinusForestRecallAtTen{} points, which is not resolved, and AUPRC by \CompactMinusForestAuprc, which is. The CNN stores \CnnStoredNumbers{} numbers (\CnnBenchSize): its parameters and the running statistics of batch normalization.
 
-Table~\ref{tab:compute} adds latency. Extracting the \FeatureCount{} features takes \FeatureMsPerPatch{}~ms per patch, \FeatureMsPerFrame{}~ms for a frame. Scoring the frame then takes logistic regression \LogregPredictMsPerFrame{}~ms and the compact forest \ForestCompactPredictMsPerFrame{}~ms. Feature extraction is \LogregFeatureShareOfLatency{} of the latency of logistic regression and \ForestCompactFeatureShareOfLatency{} of the compact forest's. For the classical models, the cost of running on a rover is the cost of the features, not of the classifier.
+Table~\ref{tab:compute} adds latency. Extracting the \FeatureCount{} features takes \FeatureMsPerFrame{}~ms for a frame; scoring it then takes logistic regression \LogregPredictMsPerFrame{}~ms and the compact forest \ForestCompactPredictMsPerFrame{}~ms. Feature extraction is \LogregFeatureShareOfLatency{} of the latency of logistic regression, so for it and for the compact forest the cost is the cost of the features, not of the classifier. That cost is spread unevenly. The \SlowestFeatureGroup{} features take about half of the extraction time (\SlowestFeatureGroupShare) and contribute little: without them, recall at 10\% flagged changes by \NoGradientMinusLogregRecallAtTen{} points, which is not resolved, AUPRC by a resolved but small \NoGradientMinusLogregAuprc, and the latency drops from \LogregLatencyMsPerFrame{} to \LogregNoGradientLatencyMsPerFrame{}~ms. Keeping only the three cheapest groups brings it to \LogregFastLatencyMsPerFrame{}~ms and changes recall by \FastMinusLogregRecallAtTen{} points.
 
-That cost is spread unevenly over the feature groups (Table~\ref{tab:ablation}). The \SlowestFeatureGroup{} features take \SlowestFeatureGroupShare{} of the extraction time and contribute little: without them, recall at 10\% flagged changes by \NoGradientMinusLogregRecallAtTen{} points, which is not resolved, AUPRC by \NoGradientMinusLogregAuprc, and the latency drops from \LogregLatencyMsPerFrame{} to \LogregNoGradientLatencyMsPerFrame{}~ms per frame. Keeping only the three cheapest groups (histogram, moments and co-occurrence, \LogregFastBenchFeatures{} features) brings the latency to \LogregFastLatencyMsPerFrame{}~ms, \FastTimesFaster{} times faster than the full feature set, and costs \FastMinusLogregRecallAtTen{} points of recall at 10\% flagged and \FastMinusLogregAuprc{} of AUPRC (Figure~\ref{fig:compute}). \todo{CNN, and recall versus compute for all three models.}
+The CNN scores a frame in \CnnLatencyMsPerFrame{}~ms, between logistic regression and the full forest (Table~\ref{tab:compute}): one forward pass takes about as long as extracting the handcrafted features and buys \CnnCvRecallAtTen{} instead of \LogregCvRecallAtTen{} recall at the same alert budget. Two caveats. PyTorch's convolutions are heavily optimized and our feature code is not, so these latencies compare implementations as much as models; without its gradient features logistic regression reaches its recall in \LogregNoGradientLatencyMsPerFrame~ms, less than half the CNN's time. And what a flight computer pays is the operation count, which we did not measure for the handcrafted features. For the CNN it is \CnnMacsMillions{} million multiply--accumulates per patch, \CnnMacsPerFrameBillions{} billion per frame: at an optimistic one per clock cycle, a 200~MHz processor would need about \CnnSecondsPerFrameAtFlightClock~s per frame.
 
 \begin{table}[t]
-\centering\small
+\centering\tablesize
 \tab{table_compute}
-\caption{Size and single-thread latency per Navcam frame (\PatchesPerImage{} patches), with scikit-image features and scikit-learn models on one core of a laptop (\ComputeCpu). Inputs is the number of features a model reads, and it is charged for the feature groups it uses; the fast features are the histogram, moments and co-occurrence groups. Recall is the cross-validated hazard recall with 10\% of the patches flagged.}
+\caption{Size and single-thread latency per Navcam frame (\PatchesPerImage{} patches) on one core of a laptop (\ComputeCpu). A classical model is charged for the feature groups it uses; the fast features are the histogram, moments and co-occurrence groups. Recall is the cross-validated hazard recall with 10\% of the patches flagged.}
 \label{tab:compute}
 \end{table}
 
-\begin{figure}[t]
-\centering
-\fig{recall_vs_compute}{0.8\linewidth}
-\caption{Hazard recall at 10\% of patches flagged against single-thread latency per frame and against model size. Variants of a model share its color.}
-\label{fig:compute}
-\end{figure}
+\subsection{Expert test sets}
+\label{sec:testresults}
+With the reference configurations fixed, we refitted each model on all \CvPatches{} training and validation patches (the CNN on \CnnTestFitPatches{} of them, under its per-image cap), kept for each model the threshold that reaches \TargetRecallPercent{} recall on its pooled cross-validation scores, and scored the two expert test sets once (Table~\ref{tab:test}).
+On the Curiosity set the models keep the order cross-validation gave them, and each is more accurate than on the crowd-labeled held-out patches (\LogregAccuracy, \ForestAccuracy{} and \CnnAccuracy{} there), plausibly because min3 keeps only pixels that all three experts labeled. At its threshold every model catches all \TestHazard{} hazard patches while flagging \LogregTestCuriosityFlagged, \ForestTestCuriosityFlagged{} and \CnnTestCuriosityFlagged{} of the patches; by the default decision the forest catches \ForestTestCuriosityHazardCaughtDefault{} and the other two all \TestHazard. These are counts, not estimates of recall: the \TestHazard{} patches are one image, at a stop that also has training or validation images.
 
-\subsection{CNN}
-\todo{results.}
+On the MER set every model is less accurate, the CNN losing least, and the default decision finds none of the \TestMerHazardPatches{} hazard patches (from \TestMerHazardImages{} images). Logistic regression's threshold does not carry over: it flags \LogregTestMerFlagged{} and catches \LogregTestMerHazardCaught. The forest's and the CNN's flag \ForestTestMerFlagged{} and \CnnTestMerFlagged, about what they flag in cross-validation, and catch \ForestTestMerHazardCaught{} and \CnnTestMerHazardCaught; three images cannot show whether that holds.
 
-\subsection{Expert test set}
-\todo{evaluated once, at the end. Hazard results as counts, Curiosity and MER separately.}
+\begin{table}[t]
+\centering\tablesize
+\tab{table_test}
+\caption{The one evaluation on the expert test sets. Accuracy over the three risk levels and the recall of safe and caution patches (\%) are at the default decision. Hazard is the number of hazard patches caught at the threshold fixed by cross-validation, and Flagged the share of all patches (\%) flagged at that threshold.}
+\label{tab:test}
+\end{table}
 
 \section{Limitations}
-\textbf{Hazard recall is measured on crowd labels.} The expert test set has too few hazard patches to measure recall (Section~\ref{sec:testset}), so our hazard numbers come from cross-validation on crowdsourced masks. Those labels are noisier than expert labels, and we cannot say how much of the measured error is label noise.
-
-\textbf{A patch is not a rock.} \PatchesWithSomeBigRock{} training and validation patches contain big-rock pixels but fall below the \HazardRulePercent{} rule and count as non-hazard, and a rock that straddles a patch border is split between patches. Patch-level recall is therefore not the fraction of rocks detected.
-
-\textbf{Scene overlap.} A small part of the evaluation data shares rover stops with the data its model was fit on (\ValImagesSharedStopShare{} of validation images, \CvImagesSharedStopShare{} in cross-validation), which we handle with the strict subsets. We recognise a shared stop by the site and drive counters in the file names; the same place can carry two counter values, so these shares are lower bounds. About half of the expert test images share a stop with training or validation images, which we cannot change.
-
-\textbf{One mislabeled picture.} The archive stores one training image as a byte-identical copy of another, so \PatchesWithWrongPicture{} training patches pair a mask with the wrong picture. We left them in.
-
-\textbf{Risk levels are a heuristic.} Grouping sand with bedrock as caution reflects past incidents, not measured wheel--terrain interaction.
-
-\textbf{Unlabeled pixels are still input.} A kept patch can be up to half unlabeled; on average \MeanUnlabeledShare{} of a patch is, and \HazardMeanUnlabeledShare{} of a hazard patch. Those pixels are terrain on which the labelers did not agree, rover hardware, or terrain beyond 30~m. All of them are part of what the features and the network see, and the patch label says nothing about them.
-
-\textbf{One rover, one camera, one site.} All training data are Curiosity Navcam images from Gale crater.
-
-\textbf{Compute numbers are proxies.} Laptop latency and operation counts indicate relative cost; they are not flight qualification.
+\textbf{Hazard recall is measured on crowd labels.} We cannot say how much of the measured error is label noise. \textbf{A patch is not a rock.} \PatchesWithSomeBigRock{} training and validation patches contain big-rock pixels but fall below the \HazardRulePercent{} rule and count as non-hazard, and a rock on a patch border is split between patches, so patch-level recall is not the fraction of rocks detected. \textbf{Unlabeled terrain.} Patches that are less than half labeled, \DevDroppedShare{} of the candidates, are never scored, and they include the places where the volunteers disagreed; a kept patch can be up to half unlabeled, and those pixels are still input. \textbf{One training per configuration.} Each model was fitted once per fold with one random seed, and our intervals resample windows with the fitted models held fixed, so they leave out the variation between training runs. On the validation split a second seed moved the CNN's AUPRC from \CnnValAuprc{} to \CnnOtherSeedValAuprc{} and its recall at 10\% flagged from \CnnValRecallAtTen{} to \CnnOtherSeedValRecallAtTen: little next to its lead, but one repetition. \textbf{A coarse hyperparameter study.} We changed one setting at a time around an untuned reference; combinations other than the compact forest, longer training and deeper networks are untried. \textbf{One rover, one camera, one site.} All training data are Curiosity Navcam images from Gale crater. \textbf{Compute numbers are proxies}: laptop latency compares implementations and the operation count covers the CNN only; neither is flight qualification.
 
 \section{Conclusion}
-For the classical models the answer to our question is mixed. A classifier that fits in a kilobyte, on \FeatureCount{} handcrafted features, puts \LogregCvRecallAtTen{} of the hazard patches into the top tenth of its ranking, and a forest of a few megabytes does about as well. Neither is a safety filter: catching \TargetRecallPercent{} of the hazard patches means flagging about four patches in ten, and even then recall drops well below the target on some stretches of terrain. The cost of these models lies in computing the features, not in the classifier, and a cheaper feature set trades a few points of recall, and some ranking quality, for a several-fold speed-up. \todo{CNN: does learning the features buy recall at the same alert budget, and at what compute cost?}
+Pooled over the mission, learning the features paid off. A CNN with \CnnParameters{} parameters catches \CnnCvRecallAtTen{} of the hazard patches with 10\% of the patches flagged, against \ForestCvRecallAtTen{} for a random forest and \LogregCvRecallAtTen{} for logistic regression on \FeatureCount{} handcrafted features, and on a laptop core it takes about as long per frame as extracting them. Changing one hyperparameter at a time does not change this order. On the latest fifth of the mission its lead in recall disappears. On the expert test set, used once, it is also the most accurate (\CnnTestCuriosityAccuracy{} against \ForestTestCuriosityAccuracy{} and \LogregTestCuriosityAccuracy); on images of two other rovers all three lose accuracy and, by the default decision, find none of the \TestMerHazardPatches{} hazard patches. No model is a safety filter. Catching \TargetRecallPercent{} of the hazard patches means flagging about four patches in ten with the classical models and about three with the CNN, and even then recall falls below 90\% on \LogregWindowsBelowNinety, \ForestWindowsBelowNinety{} and \CnnWindowsBelowNinety{} of the \WindowsJudged{} windows judged. What a model of this size offers a planner is a ranking of where to look, not a decision about where to drive. Next we would quantize the CNN, time it on a processor without vector instructions, and study what the weak windows share.
 
-Two lessons about evaluation go beyond this project. A held-out set can be large and still hold almost nothing of the class that matters: ours has \TestPatches{} patches and \TestHazard{} hazards. And a single time-blocked validation split can be an unlucky draw: ours holds half the hazard rate of the rest of the mission, and precision at \TargetRecallPercent{} recall reads \LogregValTunedPrecision{} on it against \LogregCvPrecision{} under cross-validation. Counting the rare class per split, per window and per image before training anything would have told us both.
+Two lessons go beyond this project. A held-out set can be large and still hold almost nothing of the class that matters (ours: \TestPatches{} patches, \TestHazard{} of them hazard), and a single time-blocked validation split can be an unlucky draw (ours holds less than half the hazard share of the training windows). Counting the rare class per split, window and image before training would have told us both.
 
 \begin{thebibliography}{9}
 \small
-\bibitem{swan2021} R.~M. Swan, D. Atha, H.~A. Leopold, M. Gildner, S. Oij, C. Chiu, and M. Ono. AI4MARS: A dataset for terrain-aware autonomous driving on Mars. In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)}, pages 1982--1991, 2021. doi:10.1109/CVPRW53098.2021.00226.
+\bibitem{verma2023} V. Verma, M.~W. Maimone, D.~M. Gaines, et al. Autonomous robotics is driving Perseverance rover's progress on Mars. \emph{Science Robotics}, 8(80):eadi3099, 2023. doi:10.1126/\allowbreak scirobotics.adi3099.
+\bibitem{swan2021} R.~M. Swan, D. Atha, H.~A. Leopold, M. Gildner, S. Oij, C. Chiu, and M. Ono. AI4MARS: A dataset for terrain-aware autonomous driving on Mars. In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)}, pages 1982--1991, 2021. doi:10.1109/\allowbreak CVPRW53098.2021.00226.
 \bibitem{ai4mars2022} NASA Jet Propulsion Laboratory. AI4Mars: A dataset for terrain-aware autonomous driving on Mars, version 0.6. Zenodo, 2022. doi:10.5281/zenodo.15995036.
 \bibitem{luna2025} C. Luna, R. Field, and S. Kay. AI-enabled capabilities to facilitate next-generation rover surface operations. arXiv:2510.05985, 2025.
-\bibitem{verma2023} V. Verma, M.~W. Maimone, D.~M. Gaines, et al. Autonomous robotics is driving Perseverance rover's progress on Mars. \emph{Science Robotics}, 8(80):eadi3099, 2023. doi:10.1126/scirobotics.adi3099.
 \bibitem{nasa2020} NASA. Mars 2020 Perseverance rover: rover components (brains). \url{https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/}. Accessed November 2, 2026.
 \end{thebibliography}
 

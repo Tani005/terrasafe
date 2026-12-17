@@ -1,0 +1,51 @@
+{
+  "name": "cnn",
+  "protocol": "windows",
+  "predictions": "cv5",
+  "windows": [
+    32,
+    39
+  ],
+  "hazard_threshold": 0.2,
+  "target_recall": 0.95,
+  "settings": {
+    "name": "cnn",
+    "protocol": "cv5",
+    "level": "terrain",
+    "hazard_threshold": 0.2,
+    "target_recall": 0.95,
+    "params": {
+      "epochs": 8,
+      "batch_size": 256,
+      "lr": 0.002,
+      "hazard_oversample": 5.0,
+      "seed": 0
+    },
+    "n_features": 16384,
+    "fit_selection": {
+      "cap_per_image": 20,
+      "max_fit_rows": null,
+      "feature_groups": null
+    }
+  },
+  "scored": {
+    "n": 109724,
+    "n_hazard": 717,
+    "auprc": 0.18592143046424642,
+    "budgets": [
+      {
+        "alert_rate": 0.05,
+        "recall": 0.5634588563458857
+      },
+      {
+        "alert_rate": 0.1,
+        "recall": 0.7224546722454672
+      },
+      {
+        "alert_rate": 0.2,
+        "recall": 0.8270571827057183
+      }
+    ],
+    "flagged_share_for_target": 0.49621778280048123
+  }
+}

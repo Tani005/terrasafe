@@ -335,7 +335,7 @@ def test_hazard_pr(evals, tmp_path):
     assert [t.get_text() for t in fig.legends[0].get_texts()] == [
         *(f"{figures.MODEL_LABELS[name]} (AUPRC {evals[name]['hazard_curve']['auprc']:.2f})" for name in evals),
         f"hazard prevalence {prevalence:.2%} (random flags)"]
-    assert [t.get_text() for t in ax.texts] == ["target recall 0.95"]
+    assert [t.get_text() for t in ax.texts] == ["target recall 95%"]
     assert any(list(line.get_ydata()) == [prevalence, prevalence] for line in ax.lines)
     # precision is on a log axis that starts at a round value just under the prevalence (about 5% here)
     assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 1) and ax.get_ylim() == (0.02, 1)
@@ -413,7 +413,7 @@ def test_fold_variability(cv_results, tmp_path):
         assert [list(line.get_ydata()) for line in intervals[: len(cv_results)]] == [
             result["transferred"]["ci"][key] for result in cv_results]
     assert any(list(line.get_ydata()) == [0.95, 0.95] for line in recall_axis.lines)  # the target
-    assert "dashed: the target recall, 0.95" in [t.get_text() for t in recall_axis.texts]
+    assert "dashed: the target recall, 95%" in [t.get_text() for t in recall_axis.texts]
     assert 1.0 < recall_axis.get_ylim()[1] < 1.02 and precision_axis.get_ylim()[0] == 0
     n_hazard = [record["n_hazard_eval"] for record in cv_results[0]["folds"]]
     assert [t.get_text() for t in precision_axis.get_xticklabels()] == [
@@ -426,7 +426,7 @@ def test_fold_variability_variants(tmp_path):
     result = cv_result("rf", 2.4, n_folds=4, target=0.9, n_boot=0)
     assert "recall" not in result["transferred"]["ci"]
     fig = figures.plot_fold_variability([from_disk(result, tmp_path)])
-    assert "dashed: the target recall, 0.9" in [t.get_text() for t in fig.axes[0].texts]
+    assert "dashed: the target recall, 90%" in [t.get_text() for t in fig.axes[0].texts]
     assert len(markers(fig.axes[0])) == 2 and len(fig.axes[0].lines) == 4  # markers, target line, divider
     drawn(fig)
     # models scored on different patches: the fold labels carry no hazard counts
@@ -447,7 +447,7 @@ def test_window_recall(cv_results, tmp_path):
         assert list(share_points.get_ydata()) == [w["flagged_share"] for w in result["windows"]]
         assert recall_points.get_color() == share_points.get_color() == figures.MODEL_COLORS[result["name"]]
         worst = min(rich, key=lambda w: w["recall"])
-        assert f"window {worst['window']}: {worst['recall']:.2f}" in [t.get_text() for t in recall_axis.texts]
+        assert f"window {worst['window']}: {worst['recall']:.0%}" in [t.get_text() for t in recall_axis.texts]
     assert any(list(line.get_ydata()) == [0.95, 0.95] for line in recall_axis.lines)  # the target
     assert share_axis.get_ylim()[0] == 0 and "at least 2 hazard patches" in share_axis.get_xlabel()
     assert len(fig.legends) == 1 and len(fig.legends[0].get_texts()) == len(cv_results)
@@ -488,7 +488,9 @@ def test_recall_vs_compute(tmp_path):
                          "latency_ms": [1.9, 2.6, 14.0], "size_bytes": [1.1e3, 4.8e7, 3.9e5]})
     fig = figures.plot_recall_vs_compute(rows)
     latency, size = fig.axes
-    assert latency.get_xscale() == size.get_xscale() == "log"
+    # latencies lie within one order of magnitude and start at zero; sizes span many and are on a log axis
+    assert (latency.get_xscale(), size.get_xscale()) == ("linear", "log")
+    assert latency.get_xlim() == (0.0, 15.0) and list(latency.get_xticks()) == [0.0, 5.0, 10.0, 15.0]
     for ax, column in ((latency, "latency_ms"), (size, "size_bytes")):
         points = markers(ax)
         assert [p.get_color() for p in points] == [figures.MODEL_COLORS[m] for m in rows["model"]]
@@ -532,6 +534,10 @@ def test_recall_vs_compute_shows_variants_in_their_model_color(tmp_path):
         "Logistic regression", "\u2026 without gradient features", "\u2026 fast features only", "Random forest",
         "Compact forest", "ours"]
     assert fig.axes[0].get_ylim() == (0.6, 0.9)
+    assert fig.axes[0].get_xlim() == (0.0, 100.0)  # models that take 86, 88 and 98 ms are apart on a linear axis
+    on_a_tick = figures.plot_recall_vs_compute(rows.assign(latency_ms=rows["latency_ms"] * 100 / 98))  # slowest: 100 ms
+    assert on_a_tick.axes[0].get_xlim()[1] > 100  # the axis goes one tick further, so no model sits on the frame
+    figures.plt.close(on_a_tick)
     saved(fig, tmp_path, "recall_vs_compute_variants")
     with pytest.raises(ValueError, match="size_bytes"):
         figures.plot_recall_vs_compute(rows.drop(columns="size_bytes"))
@@ -687,6 +693,8 @@ def test_cli_builds_the_figures_of_every_result_it_finds(evals, cv_results, sens
     metrics.save_json(cv_results[2], results / "cnn" / "cnn__cv5.json")  # found by content, wherever it is saved
     metrics.save_json(split_result("rf", evals["cnn"]), results / "an_older_run" / "rf__split.json")  # a second rf
     metrics.save_json(split_result("rf-compact", evals["cnn"]), results / "ablations" / "rf-compact__split.json")
+    # a variant of the hyperparameter study is not a fourth model of the figures
+    metrics.save_json(dict(cv_results[1], name="rf-leaf50"), results / "hyperparameters" / "rf-leaf50__cv5.json")
     metrics.save_json(sensitivity_results[1], results / "sensitivity" / "rf__sensitivity.json")
     pd.DataFrame({"model": ["rf"], "recall_at_10": [0.8], "latency_ms": [2.0], "size_bytes": [5e6]}).to_csv(
         results / "recall_vs_compute.csv", index=False)
@@ -735,6 +743,26 @@ def test_cli_reports_a_broken_input_and_builds_the_rest(evals, recorded_saves, t
     assert printed.splitlines()[-1].endswith("2 failed") and plt.get_fignums() == []
 
 
+def test_rates_are_written_as_percent_like_the_text_of_the_report(cv_results, evals):
+    """The report writes recall and flagged shares in percent; an axis in fractions would make the reader convert."""
+    def tick_labels(axis):
+        return [tick.get_text() for tick in axis.get_ticklabels() if tick.get_text()]
+
+    windows = figures.plot_window_recall(cv_results, min_hazard=2)
+    folds = figures.plot_fold_variability(cv_results)
+    curves = figures.plot_hazard_pr(evals)
+    for fig in (windows, folds, curves):
+        fig.canvas.draw()
+    rate_axes = [ax.yaxis for ax in windows.axes] + [ax.yaxis for ax in folds.axes] + [
+        curves.axes[0].xaxis, curves.axes[0].yaxis]
+    for axis in rate_axes:
+        labels = tick_labels(axis)
+        assert labels and all(label.endswith("%") for label in labels), labels
+    assert figures._percent(0.95) == "95%" and figures._percent(0.005) == "0.5%"
+    for fig in (windows, folds, curves):
+        plt.close(fig)
+
+
 def test_window_recall_writes_one_note_for_models_that_share_their_weakest_window(cv_results):
     """Two notes at nearly the same height would print over each other; one note carries both values."""
     import copy
@@ -747,7 +775,7 @@ def test_window_recall_writes_one_note_for_models_that_share_their_weakest_windo
         result["windows"][3]["recall"] = low
     fig = figures.plot_window_recall(shared, min_hazard=2)
     notes = [t.get_text() for t in fig.axes[0].texts if t.get_text().startswith("window")]
-    assert notes == [f"window {shared[0]['windows'][3]['window']}: 0.31 / 0.33"]
+    assert notes == [f"window {shared[0]['windows'][3]['window']}: 31% (logistic regression), 33% (random forest)"]
     drawn(fig)
     figures.plt.close(fig)
 

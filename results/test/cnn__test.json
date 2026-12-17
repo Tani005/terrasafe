@@ -1,0 +1,941 @@
+{
+  "name": "cnn",
+  "protocol": "test",
+  "level": "terrain",
+  "hazard_threshold": 0.2,
+  "params": {
+    "epochs": 8,
+    "batch_size": 256,
+    "lr": 0.002,
+    "hazard_oversample": 5.0,
+    "seed": 0
+  },
+  "fit_selection": {
+    "cap_per_image": 20,
+    "max_fit_rows": null,
+    "feature_groups": null
+  },
+  "n_fit": 299180,
+  "fit_history": [
+    {
+      "epoch": 1,
+      "loss": 0.6903596221890788,
+      "seconds": 98.4612812079722
+    },
+    {
+      "epoch": 2,
+      "loss": 0.5324277095655991,
+      "seconds": 98.29588629095815
+    },
+    {
+      "epoch": 3,
+      "loss": 0.4623320227356626,
+      "seconds": 98.41292595793493
+    },
+    {
+      "epoch": 4,
+      "loss": 0.41546785869692204,
+      "seconds": 97.90596500004176
+    },
+    {
+      "epoch": 5,
+      "loss": 0.37739347735972767,
+      "seconds": 98.97877570800483
+    },
+    {
+      "epoch": 6,
+      "loss": 0.3399001431067445,
+      "seconds": 98.01945820800029
+    },
+    {
+      "epoch": 7,
+      "loss": 0.3085532274329836,
+      "seconds": 97.65338391705882
+    },
+    {
+      "epoch": 8,
+      "loss": 0.28778516807751947,
+      "seconds": 98.03119862498716
+    }
+  ],
+  "threshold_source": "final_threshold of the cross-validation",
+  "target_recall": 0.95,
+  "evaluated_on": "2026-12-16",
+  "evaluated_at": "2026-12-16T20:55:03-05:00",
+  "repeated": false,
+  "sources": {
+    "curiosity": {
+      "n": 7162,
+      "n_images": 275,
+      "support": {
+        "safe": 3770,
+        "caution": 3385,
+        "hazard": 7
+      },
+      "confusion_default": [
+        [
+          3624,
+          146,
+          0
+        ],
+        [
+          47,
+          3285,
+          53
+        ],
+        [
+          0,
+          0,
+          7
+        ]
+      ],
+      "accuracy_default": 0.9656520524993019,
+      "recall_default": {
+        "safe": 0.9612732095490716,
+        "caution": 0.9704579025110783,
+        "hazard": 1.0
+      },
+      "hazard": {
+        "n": 7,
+        "n_images": 1,
+        "caught_at_threshold": 7,
+        "caught_default": 7,
+        "recall_at_threshold_wilson": [
+          0.6456695649333127,
+          1.0
+        ]
+      },
+      "flagged_share_at_threshold": 0.13585590617146048,
+      "flagged_share_default": 0.008377548170901982,
+      "threshold": 0.01646998480758321,
+      "eval": {
+        "n": 7162,
+        "classes": [
+          "safe",
+          "caution",
+          "hazard"
+        ],
+        "confidence": 0.95,
+        "support": {
+          "safe": 3770,
+          "caution": 3385,
+          "hazard": 7
+        },
+        "argmax": {
+          "n": 7162,
+          "accuracy": 0.9656520524993019,
+          "balanced_accuracy": 0.9772437040200499,
+          "macro_f1": 0.7156421001919843,
+          "per_class": {
+            "safe": {
+              "precision": 0.9871969490602016,
+              "recall": 0.9612732095490716,
+              "f1": 0.9740626259911302,
+              "support": 3770
+            },
+            "caution": {
+              "precision": 0.9574468085106383,
+              "recall": 0.9704579025110783,
+              "f1": 0.9639084507042254,
+              "support": 3385
+            },
+            "hazard": {
+              "precision": 0.11666666666666667,
+              "recall": 1.0,
+              "f1": 0.208955223880597,
+              "support": 7
+            }
+          },
+          "hazard_recall": 1.0,
+          "hazard_precision": 0.11666666666666667,
+          "hazard_recall_wilson": [
+            0.6456695649333127,
+            1.0
+          ],
+          "hazard_missed": 0,
+          "hazard_as_safe": 0,
+          "alert_rate": 0.008377548170901982,
+          "confusion": [
+            [
+              3624,
+              146,
+              0
+            ],
+            [
+              47,
+              3285,
+              53
+            ],
+            [
+              0,
+              0,
+              7
+            ]
+          ]
+        },
+        "hazard_curve": {
+          "auprc": 1.0,
+          "prevalence": 0.0009773806199385646,
+          "n_hazard": 7,
+          "precision": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0009773806199385646
+          ],
+          "recall": [
+            0.14285714285714285,
+            0.2857142857142857,
+            0.42857142857142855,
+            0.5714285714285714,
+            0.7142857142857143,
+            0.8571428571428571,
+            1.0,
+            1.0
+          ],
+          "thresholds": [
+            0.9999745081148332,
+            0.9999487158129243,
+            0.9997458243068148,
+            0.9997257171364822,
+            0.9995104448254997,
+            0.9978347908645414,
+            0.9959350645959466,
+            8.373944559401165e-09
+          ]
+        },
+        "tuned": [
+          {
+            "target_recall": 0.95,
+            "threshold": 0.9959350645959466,
+            "recall": 1.0,
+            "precision": 1.0,
+            "alert_rate": 0.0009773806199385646,
+            "n_hazard": 7,
+            "n_flagged": 7,
+            "missed": 0,
+            "recall_wilson": [
+              0.6456695649333127,
+              1.0
+            ],
+            "threshold_source": "chosen on the evaluated labels",
+            "summary": {
+              "n": 7162,
+              "accuracy": 0.9730522200502653,
+              "balanced_accuracy": 0.9824628079097595,
+              "macro_f1": 0.9819884591611139,
+              "per_class": {
+                "safe": {
+                  "precision": 0.9871969490602016,
+                  "recall": 0.9612732095490716,
+                  "f1": 0.9740626259911302,
+                  "support": 3770
+                },
+                "caution": {
+                  "precision": 0.9580941446613088,
+                  "recall": 0.9861152141802068,
+                  "f1": 0.9719027514922114,
+                  "support": 3385
+                },
+                "hazard": {
+                  "precision": 1.0,
+                  "recall": 1.0,
+                  "f1": 1.0,
+                  "support": 7
+                }
+              },
+              "hazard_recall": 1.0,
+              "hazard_precision": 1.0,
+              "hazard_recall_wilson": [
+                0.6456695649333127,
+                1.0
+              ],
+              "hazard_missed": 0,
+              "hazard_as_safe": 0,
+              "alert_rate": 0.0009773806199385646,
+              "confusion": [
+                [
+                  3624,
+                  146,
+                  0
+                ],
+                [
+                  47,
+                  3338,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  7
+                ]
+              ]
+            },
+            "ci": {
+              "precision": [
+                null,
+                null
+              ],
+              "alert_rate": [
+                null,
+                null
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "method": "threshold chosen again in every replicate"
+            }
+          }
+        ],
+        "transferred": {
+          "threshold": 0.01646998480758321,
+          "recall": 1.0,
+          "precision": 0.007194244604316547,
+          "alert_rate": 0.13585590617146048,
+          "n_hazard": 7,
+          "n_flagged": 973,
+          "missed": 0,
+          "recall_wilson": [
+            0.6456695649333127,
+            1.0
+          ],
+          "threshold_source": "given by the caller",
+          "summary": {
+            "n": 7162,
+            "accuracy": 0.8425020943870427,
+            "balanced_accuracy": 0.8911843873541017,
+            "macro_f1": 0.602369566546254,
+            "per_class": {
+              "safe": {
+                "precision": 0.9888423988842399,
+                "recall": 0.9403183023872679,
+                "f1": 0.9639700883752549,
+                "support": 3770
+              },
+              "caution": {
+                "precision": 0.9531490015360983,
+                "recall": 0.7332348596750369,
+                "f1": 0.8288528969777926,
+                "support": 3385
+              },
+              "hazard": {
+                "precision": 0.007194244604316547,
+                "recall": 1.0,
+                "f1": 0.014285714285714285,
+                "support": 7
+              }
+            },
+            "hazard_recall": 1.0,
+            "hazard_precision": 0.007194244604316547,
+            "hazard_recall_wilson": [
+              0.6456695649333127,
+              1.0
+            ],
+            "hazard_missed": 0,
+            "hazard_as_safe": 0,
+            "alert_rate": 0.13585590617146048,
+            "confusion": [
+              [
+                3545,
+                122,
+                103
+              ],
+              [
+                40,
+                2482,
+                863
+              ],
+              [
+                0,
+                0,
+                7
+              ]
+            ]
+          },
+          "ci": {
+            "accuracy": [
+              0.8170184035558927,
+              0.8671679353327134
+            ],
+            "balanced_accuracy": [
+              null,
+              null
+            ],
+            "macro_f1": [
+              null,
+              null
+            ],
+            "hazard_recall": [
+              null,
+              null
+            ],
+            "hazard_precision": [
+              null,
+              null
+            ],
+            "alert_rate": [
+              0.1122697460553502,
+              0.16068555890593927
+            ],
+            "hazard_free_replicates": 373,
+            "class_missing_replicates": 373
+          }
+        },
+        "budgets": [
+          {
+            "alert_rate": 0.05,
+            "recall": 1.0,
+            "ci": [
+              null,
+              null
+            ]
+          },
+          {
+            "alert_rate": 0.1,
+            "recall": 1.0,
+            "ci": [
+              null,
+              null
+            ]
+          },
+          {
+            "alert_rate": 0.2,
+            "recall": 1.0,
+            "ci": [
+              null,
+              null
+            ]
+          }
+        ],
+        "ci": {
+          "method": "percentile bootstrap over groups",
+          "n_groups": 275,
+          "n_hazard_groups": 1,
+          "n_boot": 1000,
+          "confidence": 0.95,
+          "argmax": {
+            "accuracy": [
+              0.9544336031805073,
+              0.9755614475237401
+            ],
+            "balanced_accuracy": [
+              null,
+              null
+            ],
+            "macro_f1": [
+              null,
+              null
+            ],
+            "hazard_recall": [
+              null,
+              null
+            ],
+            "hazard_precision": [
+              null,
+              null
+            ],
+            "alert_rate": [
+              0.004603445751066881,
+              0.013115445106333211
+            ],
+            "hazard_free_replicates": 373,
+            "class_missing_replicates": 373
+          },
+          "auprc": [
+            null,
+            null
+          ],
+          "note": "hazard patches sit in 1 group(s); with fewer than 5 an interval for a hazard statistic is not meaningful, so none is given"
+        }
+      }
+    },
+    "mer": {
+      "n": 3458,
+      "n_images": 135,
+      "support": {
+        "safe": 1473,
+        "caution": 1948,
+        "hazard": 37
+      },
+      "confusion_default": [
+        [
+          1219,
+          236,
+          18
+        ],
+        [
+          224,
+          1672,
+          52
+        ],
+        [
+          0,
+          37,
+          0
+        ]
+      ],
+      "accuracy_default": 0.8360323886639676,
+      "recall_default": {
+        "safe": 0.8275627970128988,
+        "caution": 0.8583162217659137,
+        "hazard": 0.0
+      },
+      "hazard": {
+        "n": 37,
+        "n_images": 3,
+        "caught_at_threshold": 31,
+        "caught_default": 0,
+        "recall_at_threshold_wilson": [
+          0.6886351629906503,
+          0.9234879276598885
+        ]
+      },
+      "flagged_share_at_threshold": 0.3172353961827646,
+      "flagged_share_default": 0.020242914979757085,
+      "threshold": 0.01646998480758321,
+      "eval": {
+        "n": 3458,
+        "classes": [
+          "safe",
+          "caution",
+          "hazard"
+        ],
+        "confidence": 0.95,
+        "support": {
+          "safe": 1473,
+          "caution": 1948,
+          "hazard": 37
+        },
+        "argmax": {
+          "n": 3458,
+          "accuracy": 0.8360323886639676,
+          "balanced_accuracy": 0.5619596729262709,
+          "macro_f1": 0.5650181565848496,
+          "per_class": {
+            "safe": {
+              "precision": 0.8447678447678447,
+              "recall": 0.8275627970128988,
+              "f1": 0.836076817558299,
+              "support": 1473
+            },
+            "caution": {
+              "precision": 0.8596401028277635,
+              "recall": 0.8583162217659137,
+              "f1": 0.8589776521962497,
+              "support": 1948
+            },
+            "hazard": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 37
+            }
+          },
+          "hazard_recall": 0.0,
+          "hazard_precision": 0.0,
+          "hazard_recall_wilson": [
+            0.0,
+            0.09405782583720243
+          ],
+          "hazard_missed": 37,
+          "hazard_as_safe": 0,
+          "alert_rate": 0.020242914979757085,
+          "confusion": [
+            [
+              1219,
+              236,
+              18
+            ],
+            [
+              224,
+              1672,
+              52
+            ],
+            [
+              0,
+              37,
+              0
+            ]
+          ]
+        },
+        "hazard_curve": {
+          "auprc": 0.03234207977759383,
+          "prevalence": 0.010699826489300174,
+          "n_hazard": 37,
+          "precision": [
+            0.0,
+            0.011904761904761904,
+            0.018867924528301886,
+            0.018072289156626505,
+            0.023121387283236993,
+            0.028089887640449437,
+            0.031746031746031744,
+            0.03684210526315789,
+            0.038834951456310676,
+            0.04245283018867924,
+            0.046296296296296294,
+            0.03754266211604096,
+            0.038338658146964855,
+            0.0391566265060241,
+            0.04,
+            0.042735042735042736,
+            0.0431266846361186,
+            0.045454545454545456,
+            0.04774535809018567,
+            0.03725490196078431,
+            0.03875968992248062,
+            0.03559322033898305,
+            0.03531300160513644,
+            0.03474320241691843,
+            0.03513909224011713,
+            0.0343878954607978,
+            0.034031413612565446,
+            0.03161592505854801,
+            0.03259604190919674,
+            0.0306553911205074,
+            0.03054989816700611,
+            0.028388278388278388,
+            0.025396825396825397,
+            0.025963808025177025,
+            0.02418207681365576,
+            0.021109770808202654,
+            0.01622352410995944,
+            0.01442495126705653,
+            0.010699826489300174
+          ],
+          "recall": [
+            0.0,
+            0.02702702702702703,
+            0.05405405405405406,
+            0.08108108108108109,
+            0.10810810810810811,
+            0.13513513513513514,
+            0.16216216216216217,
+            0.1891891891891892,
+            0.21621621621621623,
+            0.24324324324324326,
+            0.2702702702702703,
+            0.2972972972972973,
+            0.32432432432432434,
+            0.35135135135135137,
+            0.3783783783783784,
+            0.40540540540540543,
+            0.43243243243243246,
+            0.4594594594594595,
+            0.4864864864864865,
+            0.5135135135135135,
+            0.5405405405405406,
+            0.5675675675675675,
+            0.5945945945945946,
+            0.6216216216216216,
+            0.6486486486486487,
+            0.6756756756756757,
+            0.7027027027027027,
+            0.7297297297297297,
+            0.7567567567567568,
+            0.7837837837837838,
+            0.8108108108108109,
+            0.8378378378378378,
+            0.8648648648648649,
+            0.8918918918918919,
+            0.918918918918919,
+            0.9459459459459459,
+            0.972972972972973,
+            1.0,
+            1.0
+          ],
+          "thresholds": [
+            0.9953853865039896,
+            0.376865437880699,
+            0.3175690462513832,
+            0.21381654187210078,
+            0.19356952559720916,
+            0.1860293752910977,
+            0.16857299020246055,
+            0.167728310095983,
+            0.1538825348489486,
+            0.15015313974025432,
+            0.14912954431145914,
+            0.1038779740201092,
+            0.09515428294301019,
+            0.09000857923645926,
+            0.08588931757522365,
+            0.08543320506532104,
+            0.07994371660048488,
+            0.0781917480129488,
+            0.07707848671155039,
+            0.05248442614820984,
+            0.0515327126016127,
+            0.043609580580440004,
+            0.04018864896807591,
+            0.036830023737163806,
+            0.034979745989989576,
+            0.03172877892094047,
+            0.029824815746070474,
+            0.025551279863987416,
+            0.02501737861877886,
+            0.02166713962486679,
+            0.02030435232870773,
+            0.016644496811720477,
+            0.012599279518871331,
+            0.012477085309768541,
+            0.010305767552558243,
+            0.0068692953880640315,
+            0.002841513622731516,
+            0.0014955015760883409,
+            2.790592103900518e-07
+          ]
+        },
+        "tuned": [
+          {
+            "target_recall": 0.95,
+            "threshold": 0.002841513622731516,
+            "recall": 0.972972972972973,
+            "precision": 0.01622352410995944,
+            "alert_rate": 0.6417004048582996,
+            "n_hazard": 37,
+            "n_flagged": 2219,
+            "missed": 1,
+            "recall_wilson": [
+              0.861759301362695,
+              0.9952130255480596
+            ],
+            "threshold_source": "chosen on the evaluated labels",
+            "summary": {
+              "n": 3458,
+              "accuracy": 0.32967032967032966,
+              "balanced_accuracy": 0.5505927991248986,
+              "macro_f1": 0.33091760000848985,
+              "per_class": {
+                "safe": {
+                  "precision": 0.9148648648648648,
+                  "recall": 0.4596062457569586,
+                  "f1": 0.6118391323994578,
+                  "support": 1473
+                },
+                "caution": {
+                  "precision": 0.8557114228456913,
+                  "recall": 0.21919917864476385,
+                  "f1": 0.3489987740089906,
+                  "support": 1948
+                },
+                "hazard": {
+                  "precision": 0.01622352410995944,
+                  "recall": 0.972972972972973,
+                  "f1": 0.031914893617021274,
+                  "support": 37
+                }
+              },
+              "hazard_recall": 0.972972972972973,
+              "hazard_precision": 0.01622352410995944,
+              "hazard_recall_wilson": [
+                0.861759301362695,
+                0.9952130255480596
+              ],
+              "hazard_missed": 1,
+              "hazard_as_safe": 0,
+              "alert_rate": 0.6417004048582996,
+              "confusion": [
+                [
+                  677,
+                  71,
+                  725
+                ],
+                [
+                  63,
+                  427,
+                  1458
+                ],
+                [
+                  0,
+                  1,
+                  36
+                ]
+              ]
+            },
+            "ci": {
+              "precision": [
+                null,
+                null
+              ],
+              "alert_rate": [
+                null,
+                null
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "method": "threshold chosen again in every replicate"
+            }
+          }
+        ],
+        "transferred": {
+          "threshold": 0.01646998480758321,
+          "recall": 0.8378378378378378,
+          "precision": 0.028258887876025523,
+          "alert_rate": 0.3172353961827646,
+          "n_hazard": 37,
+          "n_flagged": 1097,
+          "missed": 6,
+          "recall_wilson": [
+            0.6886351629906503,
+            0.9234879276598885
+          ],
+          "threshold_source": "given by the caller",
+          "summary": {
+            "n": 3458,
+            "accuracy": 0.6136495083863505,
+            "balanced_accuracy": 0.691820582862416,
+            "macro_f1": 0.5028882372346872,
+            "per_class": {
+              "safe": {
+                "precision": 0.8817777777777778,
+                "recall": 0.6734555329260014,
+                "f1": 0.7636643571978445,
+                "support": 1473
+              },
+              "caution": {
+                "precision": 0.88915857605178,
+                "recall": 0.5641683778234087,
+                "f1": 0.6903266331658291,
+                "support": 1948
+              },
+              "hazard": {
+                "precision": 0.028258887876025523,
+                "recall": 0.8378378378378378,
+                "f1": 0.054673721340388004,
+                "support": 37
+              }
+            },
+            "hazard_recall": 0.8378378378378378,
+            "hazard_precision": 0.028258887876025523,
+            "hazard_recall_wilson": [
+              0.6886351629906503,
+              0.9234879276598885
+            ],
+            "hazard_missed": 6,
+            "hazard_as_safe": 0,
+            "alert_rate": 0.3172353961827646,
+            "confusion": [
+              [
+                992,
+                131,
+                350
+              ],
+              [
+                133,
+                1099,
+                716
+              ],
+              [
+                0,
+                6,
+                31
+              ]
+            ]
+          },
+          "ci": {
+            "accuracy": [
+              0.5607464916822488,
+              0.6628901967716602
+            ],
+            "balanced_accuracy": [
+              null,
+              null
+            ],
+            "macro_f1": [
+              null,
+              null
+            ],
+            "hazard_recall": [
+              null,
+              null
+            ],
+            "hazard_precision": [
+              null,
+              null
+            ],
+            "alert_rate": [
+              0.2721732983477269,
+              0.36671333674989465
+            ],
+            "hazard_free_replicates": 44,
+            "class_missing_replicates": 44
+          }
+        },
+        "budgets": [
+          {
+            "alert_rate": 0.05,
+            "recall": 0.1054054054054058,
+            "ci": [
+              null,
+              null
+            ]
+          },
+          {
+            "alert_rate": 0.1,
+            "recall": 0.35135135135135137,
+            "ci": [
+              null,
+              null
+            ]
+          },
+          {
+            "alert_rate": 0.2,
+            "recall": 0.6486486486486487,
+            "ci": [
+              null,
+              null
+            ]
+          }
+        ],
+        "ci": {
+          "method": "percentile bootstrap over groups",
+          "n_groups": 135,
+          "n_hazard_groups": 3,
+          "n_boot": 1000,
+          "confidence": 0.95,
+          "argmax": {
+            "accuracy": [
+              0.7894152205177374,
+              0.8795525296654898
+            ],
+            "balanced_accuracy": [
+              null,
+              null
+            ],
+            "macro_f1": [
+              null,
+              null
+            ],
+            "hazard_recall": [
+              null,
+              null
+            ],
+            "hazard_precision": [
+              null,
+              null
+            ],
+            "alert_rate": [
+              0.009971303583144036,
+              0.0323699760600455
+            ],
+            "hazard_free_replicates": 44,
+            "class_missing_replicates": 44
+          },
+          "auprc": [
+            null,
+            null
+          ],
+          "note": "hazard patches sit in 3 group(s); with fewer than 5 an interval for a hazard statistic is not meaningful, so none is given"
+        }
+      }
+    }
+  }
+}

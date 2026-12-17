@@ -711,6 +711,41 @@ def test_results_survive_a_json_round_trip(data, tmp_path):
         classical.save_result({**split, "name": "runs/logreg"}, out)
 
 
+def test_stored_predictions_are_scored_on_a_stretch_of_windows_by_itself(data, tiny_artifacts, tmp_path, capsys):
+    """scripts/score_windows.py: what the forward check is set beside, at an equal share flagged."""
+    index, X = data
+    _, held_out = classical.run_cv(classical.make_logreg, X, index, name="logreg", n_boot=0, return_predictions=True)
+    classical.save_predictions(held_out, tmp_path / "held_out" / "logreg__cv5.npz", {"name": "logreg"})
+    spec = importlib.util.spec_from_file_location(
+        "score_windows", Path(__file__).resolve().parents[1] / "scripts" / "score_windows.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    common = ["logreg", "--artifacts", str(tiny_artifacts), "--predictions", str(tmp_path / "held_out"),
+              "--out", str(tmp_path / "late")]
+    assert cli.main(common) == 0
+    saved = metrics.load_json(tmp_path / "late" / "logreg__cv5.json")
+    forward = classical.run_forward(classical.make_logreg, X, index, name="logreg", n_boot=0)
+    assert saved["windows"] == forward["eval_windows"] == [8, 9]  # the default is the stretch the forward check scores
+    assert "eval" not in saved and saved["protocol"] == "windows"  # so that no figure or table takes it for a model run
+
+    rows = index.iloc[held_out["positions"]]
+    inside = rows["window"].isin([8, 9]).to_numpy()
+    is_hazard = targets(index, "tier")[held_out["positions"]][inside] == labels.HAZARD
+    score = held_out["tier_proba"][inside, -1]
+    assert saved["scored"]["n"] == int(inside.sum()) == forward["eval"]["n"]
+    assert saved["scored"]["n_hazard"] == int(is_hazard.sum())
+    for entry in saved["scored"]["budgets"]:  # ranked among the patches of these windows only
+        assert entry["recall"] == pytest.approx(metrics.recall_at_alert_rate(is_hazard, score, entry["alert_rate"]))
+    assert saved["scored"]["auprc"] == pytest.approx(metrics.hazard_curve(is_hazard, score)["auprc"])
+    assert "windows 8 to 9" in capsys.readouterr().out
+
+    assert cli.main(common + ["--windows", "2", "5"]) == 0
+    assert metrics.load_json(tmp_path / "late" / "logreg__cv5.json")["scored"]["n"] == int(rows["window"].between(2, 5).sum())
+    for bad in (["--windows", "40", "41"], ["--predictions", str(tmp_path / "nowhere")]):
+        with pytest.raises(SystemExit):
+            cli.main(common + bad)
+
+
 def load_cli():
     path = Path(__file__).resolve().parents[1] / "scripts" / "train_classical.py"
     spec = importlib.util.spec_from_file_location("train_classical", path)
@@ -984,6 +1019,21 @@ def test_cli_refuses_a_conflicting_run_before_it_fits_anything(data, tiny_artifa
     assert cli.main(common + ["--tag", "two", "--feature-groups", *groups]) == 0
     assert cli.main(common + ["--tag", "two", "--feature-groups", *reversed(groups)]) == 0
     assert metrics.load_json(out / "logreg-two__cv5.json")["fit_selection"]["feature_groups"] == groups
+
+    # The stored predictions are guarded as well: a run with other settings that writes its result to
+    # another folder would otherwise replace them, and the paired comparisons read them.
+    fits.clear()
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main([*common[:4], "--out", str(tmp_path / "elsewhere"), *common[6:], "--level", "tier"])
+    assert "held-out predictions of a run with other settings (level)" in capsys.readouterr().err
+    assert fits == [] and not (tmp_path / "elsewhere").exists()
+    assert classical.load_predictions(held_out / "logreg__cv5.npz")["settings"]["level"] == "terrain"
+    np.savez_compressed(tmp_path / "bare.npz", positions=np.arange(3), tier_proba=np.zeros((3, 3)))
+    with pytest.raises(FileExistsError):  # predictions that do not say what they are count as other settings
+        classical.refuse_other_predictions(tmp_path / "bare.npz", {"level": "terrain"})
+    classical.refuse_other_predictions(tmp_path / "bare.npz", {"level": "terrain"}, overwrite=True)
+    classical.refuse_other_predictions(tmp_path / "missing.npz", {"level": "terrain"})
 
 
 def test_model_footprint_of_a_model_that_cannot_be_pickled():

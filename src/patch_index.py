@@ -537,13 +537,14 @@ def load_index(artifact_dir="artifacts/patch_dataset", split: str | None = None)
 
 
 def expert_test_rows(index: pd.DataFrame, pool_mer_hazard: bool = True) -> pd.DataFrame:
-    """Rows of the expert-labeled test set used for the final evaluation.
+    """A pooled view of the expert-labeled test sets, as the proposal planned it.
 
     All Curiosity test patches, plus the hazard patches of the MER expert test
-    set when ``pool_mer_hazard`` is set. MER supplements the hazard class only;
-    safe and caution come from Curiosity alone. The ``mission`` column tells the
-    two apart, and they should be reported apart: MER patches come from other
+    set when ``pool_mer_hazard`` is set. The ``mission`` column tells the two
+    apart, and they should be reported apart: MER patches come from other
     rovers and cameras, so recall on them measures transfer across missions.
+    The final evaluation (scripts/evaluate_test.py) does not pool: it scores the
+    splits ``test`` and ``test_mer`` separately and in full.
     """
     keep = index["split"] == "test"
     if pool_mer_hazard:

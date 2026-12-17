@@ -216,6 +216,9 @@ def main(argv=None) -> int:
         try:
             metrics.refuse_other_settings(classical.result_path(args.out, names[model], protocol), planned,
                                           classical.RESULT_SETTINGS, overwrite=args.overwrite)
+            if args.protocol == "cv":  # the stored predictions belong to the same run as the result file
+                classical.refuse_other_predictions(Path(args.predictions) / f"{names[model]}__{protocol}.npz",
+                                                   planned, overwrite=args.overwrite)
         except FileExistsError as error:
             parser.error(str(error))
 

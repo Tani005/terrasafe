@@ -36,6 +36,7 @@
 \newcommand{\PatchesPerImage}{64}
 \newcommand{\DevCandidates}{1{,}028{,}096}
 \newcommand{\DevKeptShare}{57.5\%}
+\newcommand{\DevDroppedShare}{42.5\%} % candidate patches that are less than half labeled and are never scored
 \newcommand{\PooledTestHazard}{44}
 \newcommand{\MeanUnlabeledShare}{9\%} % of the pixels of a training or validation patch
 \newcommand{\HazardMeanUnlabeledShare}{21\%}
@@ -59,8 +60,10 @@
 \newcommand{\TestImagesSharedStopTrainOnly}{137}
 \newcommand{\TestImagesWithinOneSol}{195}
 \newcommand{\TestImagesWithinOneHour}{0}
+\newcommand{\TestHazardSharedStop}{7} % hazard test patches taken at a stop that also has training or validation images
 \newcommand{\NumFolds}{5}
 \newcommand{\WindowsPerFold}{8}
+\newcommand{\CvFitWindowCount}{32} % windows a cross-validation model is fitted on
 \newcommand{\FoldHazardList}{693, 1{,}512, 1{,}072, 1{,}450, 1{,}744}
 \newcommand{\FoldHazardMin}{693}
 \newcommand{\FoldHazardMax}{1{,}744}
@@ -211,6 +214,44 @@
 \newcommand{\ForestNodesMillions}{13.8}
 \newcommand{\ForestDepth}{58}
 \newcommand{\ForestSize}{221~MB}
+\newcommand{\CnnCvAuprc}{0.356}
+\newcommand{\CnnCvAuprcInterval}{0.282--0.441}
+\newcommand{\CnnCvRecallAtFive}{70\%}
+\newcommand{\CnnCvRecallAtTen}{81\%}
+\newcommand{\CnnCvRecallAtTwenty}{91\%}
+\newcommand{\CnnCvRecall}{94.5\%}
+\newcommand{\CnnCvRecallInterval}{92.1--95.2\%}
+\newcommand{\CnnCvPrecision}{3.4\%}
+\newcommand{\CnnCvFlagged}{31\%}
+\newcommand{\CnnCvFlaggedInterval}{22--41\%}
+\newcommand{\CnnCvMissed}{354}
+\newcommand{\CnnCvStrictRecall}{94.3\%}
+\newcommand{\CnnCvUnselectedRecall}{94.2\%}
+\newcommand{\CnnWorstWindowRecall}{74\%}
+\newcommand{\CnnWorstWindow}{34}
+\newcommand{\CnnWorstWindowHazard}{505}
+\newcommand{\CnnWindowsBelowNinety}{4}
+\newcommand{\CnnMedianWindowRecall}{96\%}
+\newcommand{\CnnFlaggedMin}{6\%}
+\newcommand{\CnnFlaggedMax}{76\%}
+\newcommand{\CnnFoldRecallMin}{87.2\%}
+\newcommand{\CnnFoldRecallMax}{98.0\%}
+\newcommand{\CnnArgmaxRecall}{63\%}
+\newcommand{\CnnArgmaxPrecision}{20\%}
+\newcommand{\CnnAccuracy}{91\%}
+\newcommand{\CnnMacroF}{0.72}
+\newcommand{\CnnTerrainMacroF}{0.74}
+\newcommand{\CnnFitSeconds}{645} % per fit, this machine
+\newcommand{\CnnParameters}{241{,}124}
+\newcommand{\CnnSize}{967~kB} % 4 bytes per stored number
+\newcommand{\CnnEpochs}{8}
+\newcommand{\CnnBatchSize}{256}
+\newcommand{\CnnHazardOversample}{5}
+\newcommand{\CnnCapPerImage}{20}
+\newcommand{\CnnLearningRate}{$2\times10^{-3}$}
+\newcommand{\CnnFitPatchesMin}{238{,}404} % patches a fold's network is fitted on
+\newcommand{\CnnFitPatchesMax}{241{,}361}
+\newcommand{\CnnFitMinutes}{11} % per fit, on the laptop's GPU
 \newcommand{\ValStrictDroppedPatches}{3{,}269}
 \newcommand{\LogregValAuprc}{0.111}
 \newcommand{\LogregValStrictAuprc}{0.113}
@@ -226,25 +267,53 @@
 \newcommand{\ForestValTunedPrecision}{1.5\%}
 \newcommand{\ForestValTunedFlagged}{36\%}
 \newcommand{\ForestValStrictTunedFlagged}{36\%}
+\newcommand{\CnnValAuprc}{0.277}
+\newcommand{\CnnValStrictAuprc}{0.280}
+\newcommand{\CnnValRecallAtTen}{87\%}
+\newcommand{\CnnValStrictRecallAtTen}{87\%}
+\newcommand{\CnnValTunedPrecision}{2.4\%}
+\newcommand{\CnnValTunedFlagged}{23\%}
+\newcommand{\CnnValStrictTunedFlagged}{23\%}
 \newcommand{\LogregForwardRecall}{91\%}
 \newcommand{\LogregForwardFlagged}{27\%}
 \newcommand{\LogregForwardAuprc}{0.098}
 \newcommand{\LogregForwardRecallAtTen}{72\%}
+\newcommand{\LogregForwardTunedFlagged}{34\%} % share of the forward check's patches that must be flagged for the target recall, tuned on them
 \newcommand{\ForestForwardRecall}{84\%}
 \newcommand{\ForestForwardFlagged}{29\%}
 \newcommand{\ForestForwardAuprc}{0.109}
 \newcommand{\ForestForwardRecallAtTen}{66\%}
+\newcommand{\ForestForwardTunedFlagged}{59\%} % share of the forward check's patches that must be flagged for the target recall, tuned on them
+\newcommand{\CnnForwardRecall}{83\%}
+\newcommand{\CnnForwardFlagged}{26\%}
+\newcommand{\CnnForwardAuprc}{0.153}
+\newcommand{\CnnForwardRecallAtTen}{67\%}
+\newcommand{\CnnForwardTunedFlagged}{65\%} % share of the forward check's patches that must be flagged for the target recall, tuned on them
 \newcommand{\ForwardFitWindows}{0--23}
 \newcommand{\ForwardCalibrationWindows}{24--31}
 \newcommand{\ForwardEvalWindows}{32--39}
 \newcommand{\ForwardHazard}{717}
+\newcommand{\ForwardFitWindowCount}{24}
 \newcommand{\LogregCvRecallOnForwardWindows}{85\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\LogregCvFlaggedOnForwardWindows}{20\%} % share of those windows' patches flagged at the transferred thresholds
+\newcommand{\LogregCvRecallAtTenOnForwardWindows}{72\%} % cross-validated recall with 10% of the patches of those windows flagged
 \newcommand{\ForestCvRecallOnForwardWindows}{85\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\ForestCvFlaggedOnForwardWindows}{26\%} % share of those windows' patches flagged at the transferred thresholds
+\newcommand{\ForestCvRecallAtTenOnForwardWindows}{69\%} % cross-validated recall with 10% of the patches of those windows flagged
+\newcommand{\CnnCvRecallOnForwardWindows}{77\%} % cross-validated recall on the windows the forward check scores
+\newcommand{\CnnCvFlaggedOnForwardWindows}{16\%} % share of those windows' patches flagged at the transferred thresholds
+\newcommand{\CnnCvRecallAtTenOnForwardWindows}{72\%} % cross-validated recall with 10% of the patches of those windows flagged
 \newcommand{\ForwardRichestWindow}{34}
 \newcommand{\ForwardRichestWindowHazard}{505} % hazard patches in the one evaluation window that holds the most
 \newcommand{\ForestMinusLogregAuprc}{$+0.009$ [$-0.012$, $+0.040$]}
 \newcommand{\ForestMinusLogregRecallAtTen}{$+2.9$ [$+0.9$, $+5.1$]} % percentage points
 \newcommand{\ForestMinusLogregFlagged}{$-0.1$ [$-2.6$, $+2.7$]} % percentage points of patches flagged at the target recall
+\newcommand{\CnnMinusForestAuprc}{$+0.152$ [$+0.117$, $+0.181$]}
+\newcommand{\CnnMinusForestRecallAtTen}{$+7.8$ [$+5.7$, $+10.0$]} % percentage points
+\newcommand{\CnnMinusForestFlagged}{$-10.3$ [$-15.2$, $-3.9$]} % percentage points of patches flagged at the target recall
+\newcommand{\CnnMinusLogregAuprc}{$+0.161$ [$+0.132$, $+0.194$]}
+\newcommand{\CnnMinusLogregRecallAtTen}{$+10.6$ [$+8.2$, $+13.8$]} % percentage points
+\newcommand{\CnnMinusLogregFlagged}{$-10.4$ [$-15.8$, $-3.4$]} % percentage points of patches flagged at the target recall
 \newcommand{\OnlyHistogramAuprc}{0.042}
 \newcommand{\OnlyHistogramRecallAtTen}{42\%}
 \newcommand{\OnlyHistogramCount}{16}
@@ -276,6 +345,7 @@
 \newcommand{\BestSingleGroupCount}{4}
 \newcommand{\MostNeededGroup}{local-binary-pattern}
 \newcommand{\MostNeededGroupLoss}{3.2} % percentage points of recall at 10% flagged lost without it
+\newcommand{\MostNeededGroupAuprc}{0.137} % AUPRC of logistic regression without that group
 \newcommand{\LeastNeededGroup}{gradient and edge}
 \newcommand{\LeastNeededGroupLoss}{0.2}
 \newcommand{\LogregTierAuprc}{0.179}
@@ -320,6 +390,96 @@
 \newcommand{\NoGradientMinusLogregAuprc}{$-0.007$ [$-0.011$, $-0.002$]}
 \newcommand{\NoGradientMinusLogregRecallAtTen}{$-0.2$ [$-0.6$, $+0.5$]} % percentage points
 \newcommand{\NoGradientMinusLogregFlagged}{$-0.3$ [$-1.9$, $+0.5$]} % percentage points of patches flagged at the target recall
+\newcommand{\NoLbpMinusLogregAuprc}{$-0.057$ [$-0.096$, $-0.024$]}
+\newcommand{\NoLbpMinusLogregRecallAtTen}{$-3.2$ [$-5.4$, $-0.8$]} % percentage points
+\newcommand{\NoLbpMinusLogregFlagged}{$+3.4$ [$+0.3$, $+5.9$]} % percentage points of patches flagged at the target recall
+\newcommand{\CnnOtherSeedValAuprc}{0.272}
+\newcommand{\CnnOtherSeedValRecallAtTen}{88\%}
+\newcommand{\CThousandthMinusLogregAuprc}{$-0.004$ [$-0.012$, $+0.003$]}
+\newcommand{\CThousandthMinusLogregRecallAtTen}{$-0.6$ [$-1.2$, $+0.3$]} % percentage points
+\newcommand{\CThousandthMinusLogregFlagged}{$+1.0$ [$-0.6$, $+2.0$]} % percentage points of patches flagged at the target recall
+\newcommand{\LogregCThousandthAuprc}{0.191}
+\newcommand{\LogregCThousandthRecallAtTen}{70\%}
+\newcommand{\LogregCThousandthFlagged}{43\%}
+\newcommand{\LogregCThousandthParameters}{256}
+\newcommand{\CHundredthMinusLogregAuprc}{$+0.000$ [$-0.004$, $+0.004$]}
+\newcommand{\CHundredthMinusLogregRecallAtTen}{$+0.0$ [$-0.4$, $+0.6$]} % percentage points
+\newcommand{\CHundredthMinusLogregFlagged}{$+0.5$ [$-0.7$, $+1.4$]} % percentage points of patches flagged at the target recall
+\newcommand{\LogregCHundredthAuprc}{0.195}
+\newcommand{\LogregCHundredthRecallAtTen}{71\%}
+\newcommand{\LogregCHundredthFlagged}{42\%}
+\newcommand{\LogregCHundredthParameters}{256}
+\newcommand{\CTenthMinusLogregAuprc}{$+0.001$ [$-0.001$, $+0.003$]}
+\newcommand{\CTenthMinusLogregRecallAtTen}{$+0.0$ [$-0.3$, $+0.4$]} % percentage points
+\newcommand{\CTenthMinusLogregFlagged}{$+0.4$ [$-0.6$, $+0.8$]} % percentage points of patches flagged at the target recall
+\newcommand{\LogregCTenthAuprc}{0.195}
+\newcommand{\LogregCTenthRecallAtTen}{71\%}
+\newcommand{\LogregCTenthFlagged}{42\%}
+\newcommand{\LogregCTenthParameters}{256}
+\newcommand{\CTenMinusLogregAuprc}{$-0.000$ [$-0.001$, $+0.001$]}
+\newcommand{\CTenMinusLogregRecallAtTen}{$-0.1$ [$-0.2$, $+0.2$]} % percentage points
+\newcommand{\CTenMinusLogregFlagged}{$+0.1$ [$-0.6$, $+0.3$]} % percentage points of patches flagged at the target recall
+\newcommand{\LogregCTenAuprc}{0.194}
+\newcommand{\LogregCTenRecallAtTen}{71\%}
+\newcommand{\LogregCTenFlagged}{41\%}
+\newcommand{\LogregCTenParameters}{256}
+\newcommand{\CHundredMinusLogregAuprc}{$-0.000$ [$-0.001$, $+0.000$]}
+\newcommand{\CHundredMinusLogregRecallAtTen}{$-0.1$ [$-0.3$, $+0.2$]} % percentage points
+\newcommand{\CHundredMinusLogregFlagged}{$+0.1$ [$-0.5$, $+0.3$]} % percentage points of patches flagged at the target recall
+\newcommand{\LogregCHundredAuprc}{0.194}
+\newcommand{\LogregCHundredRecallAtTen}{71\%}
+\newcommand{\LogregCHundredFlagged}{41\%}
+\newcommand{\LogregCHundredParameters}{256}
+\newcommand{\FewerTreesMinusForestAuprc}{$-0.004$ [$-0.007$, $-0.003$]}
+\newcommand{\FewerTreesMinusForestRecallAtTen}{$-1.0$ [$-1.6$, $-0.3$]} % percentage points
+\newcommand{\FewerTreesMinusForestFlagged}{$+5.2$ [$+3.1$, $+59.3$]} % percentage points of patches flagged at the target recall
+\newcommand{\ForestFewerTreesAuprc}{0.199}
+\newcommand{\ForestFewerTreesRecallAtTen}{73\%}
+\newcommand{\ForestFewerTreesFlagged}{46\%}
+\newcommand{\ForestFewerTreesSize}{72~MB}
+\newcommand{\ForestFewerTreesTimesSmaller}{3} % nodes of the reference forest per node of this one (models of the last cross-validation round)
+\newcommand{\LeafTwentyMinusForestAuprc}{$-0.002$ [$-0.006$, $+0.006$]}
+\newcommand{\LeafTwentyMinusForestRecallAtTen}{$+0.6$ [$-0.4$, $+1.2$]} % percentage points
+\newcommand{\LeafTwentyMinusForestFlagged}{$-2.1$ [$-3.9$, $-0.3$]} % percentage points of patches flagged at the target recall
+\newcommand{\ForestLeafTwentyAuprc}{0.202}
+\newcommand{\ForestLeafTwentyRecallAtTen}{74\%}
+\newcommand{\ForestLeafTwentyFlagged}{40\%}
+\newcommand{\ForestLeafTwentySize}{81~MB}
+\newcommand{\ForestLeafTwentyTimesSmaller}{3} % nodes of the reference forest per node of this one (models of the last cross-validation round)
+\newcommand{\LeafFiftyMinusForestAuprc}{$-0.006$ [$-0.015$, $+0.004$]}
+\newcommand{\LeafFiftyMinusForestRecallAtTen}{$+0.0$ [$-1.2$, $+1.1$]} % percentage points
+\newcommand{\LeafFiftyMinusForestFlagged}{$-2.6$ [$-4.7$, $-1.0$]} % percentage points of patches flagged at the target recall
+\newcommand{\ForestLeafFiftyAuprc}{0.197}
+\newcommand{\ForestLeafFiftyRecallAtTen}{74\%}
+\newcommand{\ForestLeafFiftyFlagged}{39\%}
+\newcommand{\ForestLeafFiftySize}{38~MB}
+\newcommand{\ForestLeafFiftyTimesSmaller}{6} % nodes of the reference forest per node of this one (models of the last cross-validation round)
+\newcommand{\LeafTwoHundredMinusForestAuprc}{$-0.018$ [$-0.036$, $-0.005$]}
+\newcommand{\LeafTwoHundredMinusForestRecallAtTen}{$-1.4$ [$-3.2$, $+0.3$]} % percentage points
+\newcommand{\LeafTwoHundredMinusForestFlagged}{$-2.7$ [$-4.8$, $-0.7$]} % percentage points of patches flagged at the target recall
+\newcommand{\ForestLeafTwoHundredAuprc}{0.185}
+\newcommand{\ForestLeafTwoHundredRecallAtTen}{72\%}
+\newcommand{\ForestLeafTwoHundredFlagged}{38\%}
+\newcommand{\ForestLeafTwoHundredSize}{11~MB}
+\newcommand{\ForestLeafTwoHundredTimesSmaller}{20} % nodes of the reference forest per node of this one (models of the last cross-validation round)
+\newcommand{\HalfWidthMinusCnnAuprc}{$-0.036$ [$-0.045$, $-0.026$]}
+\newcommand{\HalfWidthMinusCnnRecallAtTen}{$-0.9$ [$-2.1$, $-0.0$]} % percentage points
+\newcommand{\HalfWidthMinusCnnFlagged}{$+1.7$ [$-0.4$, $+3.2$]} % percentage points of patches flagged at the target recall
+\newcommand{\CnnHalfWidthAuprc}{0.319}
+\newcommand{\CnnHalfWidthRecallAtTen}{80\%}
+\newcommand{\CnnHalfWidthFlagged}{32\%}
+\newcommand{\CnnHalfWidthParameters}{60{,}660}
+\newcommand{\HyperVariants}{10} % variants of the hyperparameter study that have been run
+\newcommand{\LogregHyperLargestMove}{0.6} % largest change of recall at 10% flagged over the variants of this model, in percentage points
+\newcommand{\LogregHyperResolved}{0} % variants of this model whose change of recall at 10% flagged is resolved
+\newcommand{\ForestHyperLargestMove}{1.4} % largest change of recall at 10% flagged over the variants of this model, in percentage points
+\newcommand{\ForestHyperResolved}{1} % variants of this model whose change of recall at 10% flagged is resolved
+\newcommand{\CnnHyperLargestMove}{0.9} % largest change of recall at 10% flagged over the variants of this model, in percentage points
+\newcommand{\CnnHyperResolved}{1} % variants of this model whose change of recall at 10% flagged is resolved
+\newcommand{\HyperBestClassicalRecallAtTen}{74\%}
+\newcommand{\HyperWorstCnnRecallAtTen}{80\%}
+\newcommand{\ForestHyperSettings}{the number of trees and the minimum leaf size} % the settings of this model that the study changed
+\newcommand{\CnnHyperSettings}{the width} % the settings of this model that the study changed
 \newcommand{\LabelsChangedAtTen}{755} % training and validation patches whose tier differs from the reference rule
 \newcommand{\LabelsChangedAtThirty}{579} % training and validation patches whose tier differs from the reference rule
 \newcommand{\LogregMatchedAuprcAtTen}{0.187}
@@ -346,7 +506,19 @@
 \newcommand{\ForestTrainRuleAuprcMin}{0.203}
 \newcommand{\ForestTrainRuleAuprcMax}{0.204}
 \newcommand{\ForestTrainRuleRecallSpread}{0.5} % percentage points between the best and worst training rule, recall at 10% flagged
-\newcommand{\MatchedRuleShiftMin}{4} % points of recall at 10% flagged between the loosest and the strictest rule, smallest over the models
+\newcommand{\CnnMatchedAuprcAtTen}{0.343}
+\newcommand{\CnnMatchedRecallAtTenAtTen}{80\%}
+\newcommand{\CnnMatchedFlaggedAtTen}{35\%}
+\newcommand{\CnnMatchedAuprcAtTwenty}{0.356}
+\newcommand{\CnnMatchedRecallAtTenAtTwenty}{81\%}
+\newcommand{\CnnMatchedFlaggedAtTwenty}{31\%}
+\newcommand{\CnnMatchedAuprcAtThirty}{0.357}
+\newcommand{\CnnMatchedRecallAtTenAtThirty}{83\%}
+\newcommand{\CnnMatchedFlaggedAtThirty}{29\%}
+\newcommand{\CnnTrainRuleAuprcMin}{0.349}
+\newcommand{\CnnTrainRuleAuprcMax}{0.356}
+\newcommand{\CnnTrainRuleRecallSpread}{0.8} % percentage points between the best and worst training rule, recall at 10% flagged
+\newcommand{\MatchedRuleShiftMin}{3} % points of recall at 10% flagged between the loosest and the strictest rule, smallest over the models
 \newcommand{\MatchedRuleShiftMax}{5}
 \newcommand{\ComputeCpu}{Apple M4}
 \newcommand{\ComputeTimedPatches}{2{,}048}
@@ -391,3 +563,65 @@
 \newcommand{\ForestCompactBenchSize}{4.1~MB}
 \newcommand{\ForestCompactBenchFeatures}{42}
 \newcommand{\FastTimesFaster}{7} % latency of logistic regression on all features over its latency on the fast features
+\newcommand{\CnnMacsMillions}{48} % multiply-accumulates per patch
+\newcommand{\CnnMacsPerFrameBillions}{3.1}
+\newcommand{\CnnMsPerPatch}{1.4}
+\newcommand{\CnnSecondsPerFrameAtFlightClock}{15} % seconds per frame at 200 million multiply-accumulates per second
+\newcommand{\CnnStoredNumbers}{241{,}828} % parameters and the running statistics of batch normalization
+\newcommand{\CnnLatencyMsPerFrame}{89.5}
+\newcommand{\CnnBenchSize}{967~kB}
+\newcommand{\CnnTimesSlowerThanLogreg}{1.1}
+\newcommand{\CnnTimesSlowerThanFast}{7.6}
+\newcommand{\CnnTimesSmallerThanForest}{228}
+\newcommand{\TestEvaluatedOn}{2026-12-16}
+\newcommand{\TestCuriosityPatches}{7{,}162}
+\newcommand{\TestCuriosityHazardPatches}{7}
+\newcommand{\TestCuriosityHazardImages}{1}
+\newcommand{\TestMerPatches}{3{,}458}
+\newcommand{\TestMerHazardPatches}{37}
+\newcommand{\TestMerHazardImages}{3}
+\newcommand{\LogregTestFitPatches}{591{,}209}
+\newcommand{\LogregTestCuriosityAccuracy}{86\%}
+\newcommand{\LogregTestCuriositySafeRecall}{86\%}
+\newcommand{\LogregTestCuriosityCautionRecall}{87\%}
+\newcommand{\LogregTestCuriosityMacroF}{0.60}
+\newcommand{\LogregTestCuriosityHazardCaught}{7}
+\newcommand{\LogregTestCuriosityHazardCaughtDefault}{7}
+\newcommand{\LogregTestCuriosityFlagged}{17\%}
+\newcommand{\LogregTestMerAccuracy}{70\%}
+\newcommand{\LogregTestMerSafeRecall}{61\%}
+\newcommand{\LogregTestMerCautionRecall}{78\%}
+\newcommand{\LogregTestMerMacroF}{0.47}
+\newcommand{\LogregTestMerHazardCaught}{2}
+\newcommand{\LogregTestMerHazardCaughtDefault}{0}
+\newcommand{\LogregTestMerFlagged}{12\%}
+\newcommand{\ForestTestFitPatches}{591{,}209}
+\newcommand{\ForestTestCuriosityAccuracy}{94\%}
+\newcommand{\ForestTestCuriositySafeRecall}{91\%}
+\newcommand{\ForestTestCuriosityCautionRecall}{96\%}
+\newcommand{\ForestTestCuriosityMacroF}{0.81}
+\newcommand{\ForestTestCuriosityHazardCaught}{7}
+\newcommand{\ForestTestCuriosityHazardCaughtDefault}{3}
+\newcommand{\ForestTestCuriosityFlagged}{20\%}
+\newcommand{\ForestTestMerAccuracy}{73\%}
+\newcommand{\ForestTestMerSafeRecall}{55\%}
+\newcommand{\ForestTestMerCautionRecall}{87\%}
+\newcommand{\ForestTestMerMacroF}{0.48}
+\newcommand{\ForestTestMerHazardCaught}{34}
+\newcommand{\ForestTestMerHazardCaughtDefault}{0}
+\newcommand{\ForestTestMerFlagged}{40\%}
+\newcommand{\CnnTestFitPatches}{299{,}180}
+\newcommand{\CnnTestCuriosityAccuracy}{97\%}
+\newcommand{\CnnTestCuriositySafeRecall}{96\%}
+\newcommand{\CnnTestCuriosityCautionRecall}{97\%}
+\newcommand{\CnnTestCuriosityMacroF}{0.72}
+\newcommand{\CnnTestCuriosityHazardCaught}{7}
+\newcommand{\CnnTestCuriosityHazardCaughtDefault}{7}
+\newcommand{\CnnTestCuriosityFlagged}{14\%}
+\newcommand{\CnnTestMerAccuracy}{84\%}
+\newcommand{\CnnTestMerSafeRecall}{83\%}
+\newcommand{\CnnTestMerCautionRecall}{86\%}
+\newcommand{\CnnTestMerMacroF}{0.57}
+\newcommand{\CnnTestMerHazardCaught}{31}
+\newcommand{\CnnTestMerHazardCaughtDefault}{0}
+\newcommand{\CnnTestMerFlagged}{32\%}

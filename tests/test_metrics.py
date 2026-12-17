@@ -378,6 +378,7 @@ def test_evaluate_schema_and_strict_json(names, tmp_path):
     assert np.array(result["argmax"]["confusion"]).shape == (len(names), len(names))
     assert f"hazard_as_{names[0]}" in result["argmax"]
     path = m.save_json(result, tmp_path / "nested" / "result.json")
+    assert [p.name for p in path.parent.iterdir()] == ["result.json"]  # moved into place, nothing half-written left
     assert m.load_json(path)["argmax"]["macro_f1"] == pytest.approx(result["argmax"]["macro_f1"])
 
 

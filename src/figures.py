@@ -181,6 +181,11 @@ def _compact(value: float, _position=None) -> str:
     return f"{value:g}"
 
 
+def _percent(value: float, _position=None) -> str:
+    """A rate as the text and the tables of the report write it: 0.95 is 95%."""
+    return f"{100 * value:g}%"
+
+
 def _bytes(value: float, _position=None) -> str:
     for scale, unit in ((1e9, "GB"), (1e6, "MB"), (1e3, "kB")):
         if value >= scale:
@@ -428,7 +433,7 @@ def plot_split_timeline(images: pd.DataFrame, index: pd.DataFrame) -> Figure:
     is_val = (windows["split"].astype(str) == "val").to_numpy()
     n, x = len(windows), np.arange(len(windows))
 
-    fig, ax = _figure(DOUBLE_COLUMN, 2.5)
+    fig, ax = _figure(DOUBLE_COLUMN, 2.1)
     half = min(0.3, 0.02 * n)  # bars fill 60% of a window's slot but stay thin when the windows are few
     for k in np.flatnonzero(is_val):
         ax.axvspan(k - 0.5, k + 0.5, facecolor=GRID, edgecolor="none", zorder=0)
@@ -531,7 +536,7 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
               for name, evaluation in evals.items() if evaluation["hazard_curve"].get("recall")]
     if not series:
         raise ValueError("no evaluation holds a hazard patch, so there is no curve to draw")
-    fig, ax = _figure(SINGLE_COLUMN, 2.75 + 0.14 * len(series))
+    fig, ax = _figure(SINGLE_COLUMN + 2.1, 2.45)
     handles, prevalence = [], []
     for k, (style, curve, point) in enumerate(series):
         precision = np.array(curve["precision"], dtype=float)
@@ -544,7 +549,7 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
                                               filled=False)))
         prevalence.append(_num(curve["prevalence"]))
     ax.axvline(target_recall, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
-    _label_above(ax, f"target recall {target_recall:g}", target_recall)
+    _label_above(ax, f"target recall {_percent(target_recall)}", target_recall)
     for level in sorted(set(prevalence)):
         ax.axhline(level, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
     spread = f"{min(prevalence):.2%}" if math.isclose(min(prevalence), max(prevalence)) else (
@@ -552,18 +557,20 @@ def plot_hazard_pr(evals: dict[str, dict], *, target_recall: float = 0.95) -> Fi
     handles.append(Line2D([], [], color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH,
                           label=f"hazard prevalence {spread} (random flags)"))
     ax.set_xlim(0, 1)
+    ax.xaxis.set_major_formatter(FuncFormatter(_percent))
     ax.set_yscale("log")
     below = min(prevalence) / 1.25  # the axis starts at the next 1, 2 or 5 below the baseline
     decade = 10.0 ** math.floor(math.log10(below))
     ax.set_ylim(max(step for step in (1, 2, 5) if step * decade <= below) * decade, 1)
     ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5), numticks=20))
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{100 * value:g}%"))
+    ax.yaxis.set_major_formatter(FuncFormatter(_percent))
     ax.yaxis.set_minor_locator(NullLocator())
     ax.set_xlabel("Hazard recall")
     ax.set_ylabel("Hazard precision (log scale)")
     ax.grid(axis="x")
-    # The legend, which also names the baseline, sits outside the axes, where it cannot hide a curve.
-    fig.legend(handles=handles, loc="outside upper left", ncols=1)
+    # The legend, which also names the baseline, sits outside the axes, where it cannot hide a curve: at the
+    # right, where it costs width and not height, so the figure takes few lines of a page.
+    fig.legend(handles=handles, loc="outside right upper", ncols=1)
     return fig
 
 
@@ -621,6 +628,8 @@ def plot_threshold_sensitivity(results: list[dict]) -> Figure:
         ax.set_xlim(-0.35, len(thresholds) - 0.65)
         ax.set_ylim(0, _rate_top([v for _, matched, fixed in lines for v in matched[k] + fixed[k]]))
         ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
+        if k > 0:  # recall and the flagged share are rates; AUPRC is an area
+            ax.yaxis.set_major_formatter(FuncFormatter(_percent))
     fig.supxlabel("Share of big rock that makes a patch hazard\n(in the evaluation labels)", fontsize=8,
                   color=INK_SECONDARY)
 
@@ -685,13 +694,15 @@ def plot_fold_variability(cv_results: list[dict]) -> Figure:
             drawn[key] += [*per_fold, center]
     recall_axis, precision_axis = axes
     recall_axis.axhline(target, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
-    _label_above(recall_axis, f"dashed: the target recall, {target:g}", pooled_x + 0.5)
+    _label_above(recall_axis, f"dashed: the target recall, {_percent(target)}", pooled_x + 0.5)
     floor = _unit_floor(drawn["recall"] + [target])
     recall_axis.set_ylim(floor, 1.0 + 0.04 * (1.0 - floor))  # a little headroom, so a marker at 1 stays in the frame
     recall_axis.yaxis.set_major_locator(MultipleLocator(0.05 if floor >= 0.7 else 0.1 if floor >= 0.4 else 0.2))
     recall_axis.set_ylabel("Hazard recall")
     precision_axis.set_ylim(0, _rate_top(drawn["precision"]))
     precision_axis.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    for ax in axes:
+        ax.yaxis.set_major_formatter(FuncFormatter(_percent))
     precision_axis.set_ylabel("Hazard precision")
     for ax in axes:
         ax.axvline(len(folds) - 0.4, color=AXIS, linewidth=0.6, zorder=1)
@@ -715,15 +726,15 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
     of its fold, which was tuned to the target recall on the other folds. Recall
     is drawn only for windows with at least ``min_hazard`` hazard patches, where
     it means something; the flagged share is drawn for every window. The lowest
-    recall of each model is labeled, in one note per window when models share
-    their weakest window.
+    recall of each model is labeled, in one note per window that names the
+    models when several share their weakest window.
     """
     if not cv_results:
         raise ValueError("cv_results is empty")
     styles = _series_styles([result["name"] for result in cv_results])
     target = _num(cv_results[0]["target_recall"])
     n_windows = max(w["window"] for result in cv_results for w in result["windows"]) + 1
-    fig, (recall_axis, share_axis) = _figure(DOUBLE_COLUMN, 3.4, 2, 1, sharex=True)
+    fig, (recall_axis, share_axis) = _figure(DOUBLE_COLUMN, 2.75, 2, 1, sharex=True)
     offsets = (np.arange(len(cv_results)) - (len(cv_results) - 1) / 2) * 0.3
     recalls, shares, weakest = [], [], {}
     for result, offset in zip(cv_results, offsets):
@@ -738,22 +749,28 @@ def plot_window_recall(cv_results: list[dict], *, min_hazard: int = 40) -> Figur
         shares += [_num(w["flagged_share"]) for w in result["windows"]]
         if rich:
             worst = min(rich, key=lambda w: _num(w["recall"]))
-            weakest.setdefault(worst["window"], []).append((worst["window"] + offset, _num(worst["recall"])))
-    # One note per weakest window, at its lowest marker, with the models' values in legend order:
-    # separate notes for models that share a window would print over each other when the values are close.
+            weakest.setdefault(worst["window"], []).append(
+                (worst["window"] + offset, _num(worst["recall"]), style.label))
+    # One note per weakest window, at its lowest marker. Separate notes for models that share a window would
+    # print over each other when the values are close, so one note names them, in legend order.
     for window, points in weakest.items():
-        x, y = min(points, key=lambda point: point[1])
-        recall_axis.annotate(f"window {window}: " + " / ".join(f"{value:.2f}" for _, value in points),
-                             xy=(max(px for px, _ in points), y), xytext=(6, -1), textcoords="offset points",
+        y = min(value for _, value, _ in points)
+        values = (f"{points[0][1]:.0%}" if len(points) == 1 else
+                  ", ".join(f"{value:.0%} ({label if label.isupper() else label[:1].lower() + label[1:]})"
+                            for _, value, label in points))
+        recall_axis.annotate(f"window {window}: {values}",
+                             xy=(max(px for px, _, _ in points), y), xytext=(6, -1), textcoords="offset points",
                              ha="left", va="center", fontsize=7, color=INK_SECONDARY)
     recall_axis.axhline(target, color=INK_MUTED, linewidth=0.8, linestyle=REFERENCE_DASH, zorder=1)
-    _label_above(recall_axis, f"dashed: the target recall, {target:g}", n_windows - 0.5)
+    _label_above(recall_axis, f"dashed: the target recall, {_percent(target)}", n_windows - 0.5)
     floor = _unit_floor(recalls + [target])
     recall_axis.set_ylim(floor, 1.0 + 0.04 * (1.0 - floor))
     recall_axis.yaxis.set_major_locator(MultipleLocator(0.05 if floor >= 0.7 else 0.1 if floor >= 0.4 else 0.2))
     recall_axis.set_ylabel("Hazard recall")
     share_axis.set_ylim(0, _rate_top(shares))
     share_axis.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    for ax in (recall_axis, share_axis):
+        ax.yaxis.set_major_formatter(FuncFormatter(_percent))
     share_axis.set_ylabel("Share of patches flagged")
     share_axis.set_xticks(range(0, n_windows, 5))
     share_axis.set_xlim(-0.8, n_windows - 0.2)
@@ -822,7 +839,10 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
     10% of the patches flagged, which needs no threshold), ``latency_ms``
     (milliseconds per frame on one thread, feature extraction included) and
     ``size_bytes``. Latency and size are two different scales, so each gets its
-    own panel next to a shared recall axis.
+    own panel next to a shared recall axis. Latency is on a linear axis from
+    zero: the models lie within one order of magnitude, and on a log axis the
+    ones that take about equally long would sit on top of each other. Size
+    spans six orders of magnitude and is on a log axis.
     """
     columns = (("latency_ms", "Latency per frame (ms)"), ("size_bytes", "Model size"))
     missing = {"model", "recall_at_10", *(c for c, _ in columns)} - set(rows.columns)
@@ -831,7 +851,7 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
     if rows.empty:
         raise ValueError("rows has no models")
     if not (rows[[c for c, _ in columns]] > 0).all().all():
-        raise ValueError("latency_ms and size_bytes must be positive to go on a log axis")
+        raise ValueError("latency_ms and size_bytes must be positive")
     styles = _variant_styles(list(dict.fromkeys(rows["model"])))
     # The legend is a list at the right: a variant's label continues the line of its model above it.
     fig, axes = _figure(SINGLE_COLUMN + 1.75, 2.2, 1, 2, sharey=True)
@@ -841,24 +861,33 @@ def plot_recall_vs_compute(rows: pd.DataFrame) -> Figure:
             mine = rows[rows["model"] == model]
             # Variants of one model can share its size and nearly its recall. They are open and lie underneath,
             # so the model's filled marker stays visible inside the variant's outline.
-            look = (dict(markersize=6.0, markeredgecolor=SURFACE, markeredgewidth=0.8, zorder=4) if style.filled else
+            # A triangle covers less area than a disc or a square of the same nominal size.
+            look = (dict(markersize=7.5 if style.marker == "^" else 6.0, markeredgecolor=SURFACE, markeredgewidth=0.8,
+                         zorder=4) if style.filled else
                     dict(markersize=9.0, markerfacecolor="none", markeredgecolor=style.color, markeredgewidth=1.2,
                          zorder=3))
             ax.plot(mine[column], mine["recall_at_10"], linestyle="none", marker=style.marker, color=style.color,
                     clip_on=False, **look)
-        ax.set_xscale("log")
-        ax.set_xlim(10.0 ** math.floor(math.log10(rows[column].min() / 2)),
-                    10.0 ** math.ceil(math.log10(rows[column].max() * 2)))
-        ax.xaxis.set_major_locator(LogLocator(numticks=5))
-        ax.xaxis.set_minor_formatter(NullFormatter())
+        if column == "latency_ms":
+            ticks = MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10]).tick_values(0.0, float(rows[column].max()))
+            top = ticks[-1] if ticks[-1] > rows[column].max() else ticks[-1] + (ticks[1] - ticks[0])
+            ax.set_xlim(0.0, top)
+            ax.set_xticks([tick for tick in ticks if tick <= top] + ([top] if top > ticks[-1] else []))
+            ax.xaxis.set_major_formatter(FuncFormatter(_compact))
+        else:
+            ax.set_xscale("log")
+            ax.set_xlim(10.0 ** math.floor(math.log10(rows[column].min() / 2)),
+                        10.0 ** math.ceil(math.log10(rows[column].max() * 2)))
+            ax.xaxis.set_major_locator(LogLocator(numticks=5))
+            ax.xaxis.set_minor_formatter(NullFormatter())
+            ax.xaxis.set_major_formatter(FuncFormatter(_bytes))
         ax.set_xlabel(label)
         ax.grid(axis="x")
-    axes[0].xaxis.set_major_formatter(FuncFormatter(_compact))
-    axes[1].xaxis.set_major_formatter(FuncFormatter(_bytes))
     recall = rows["recall_at_10"].astype(float)
     # Tenths that leave room around the points: models a few points apart should not sit on the frame.
     axes[0].set_ylim(max(0.0, math.floor((recall.min() - 0.02) * 10) / 10),
                      min(1.0, math.ceil((recall.max() + 0.02) * 10) / 10))
+    axes[0].yaxis.set_major_formatter(FuncFormatter(_percent))
     axes[0].set_ylabel("Hazard recall at 10% flagged")
     fig.legend(handles=[_handle(style, line=False) for style in styles.values()], loc="outside right upper", ncols=1)
     return fig

@@ -140,7 +140,7 @@ def merge_rows(path: Path, rows: pd.DataFrame) -> pd.DataFrame:
     results/compute/classical.json describes.
     """
     if path.exists():
-        kept = pd.read_csv(path)
+        kept = pd.read_csv(path, float_precision="round_trip")  # rows of other models stay digit for digit
         rows = pd.concat([kept[~kept["model"].map(is_classical)], rows], ignore_index=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows.to_csv(path, index=False)
