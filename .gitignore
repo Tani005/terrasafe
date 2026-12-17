@@ -228,7 +228,7 @@ ai4mars_data/
 artifacts/cache/
 
 # Held-out predictions of the models themselves (logreg, rf, cnn) are tracked, so that any model can be
-# compared with them on the same resampled windows. Those of tagged variants are rebuilt by `make variants`.
+# compared with them on the same resampled windows. Those of tagged variants are rebuilt by `make variants` and `make hyperparameters`.
 results/predictions/*-*__*.npz
 
 # macOS folder metadata

@@ -1,4 +1,6 @@
 # Python 3.9 or newer; developed and run on 3.13.
+# The results in git were produced with Python 3.13.5, numpy 2.1.3, scikit-learn 1.6.1, scikit-image 0.25.0
+# and torch 2.15.0 (recorded in results/compute/cnn.json).
 numpy>=1.26
 scipy>=1.11
 pandas>=2.0
