@@ -28,7 +28,7 @@ help:
 	@echo "make variants     feature-group ablations, fast features, tier-level labels, per-image cap, compact forest"
 	@echo "make sensitivity  repeat the cross-validation with the 10% / 20% / 30% hazard rule"
 	@echo "make benchmark    time features and prediction on one thread (run on an idle machine)"
-	@echo "make cnn          the CNN on pixels: validation split, cross-validation, forward check, comparisons, timing"
+	@echo "make cnn          the CNN on pixels: validation split, cross-validation, forward check, a second seed, comparisons, timing"
 	@echo "make cnn-sensitivity  the CNN under the 10% / 20% / 30% hazard rule (15 trainings)"
 	@echo "make test-set     the one evaluation on the expert test sets; refuses to run twice"
 	@echo "make figures      build every figure whose inputs exist into report/figures/"
