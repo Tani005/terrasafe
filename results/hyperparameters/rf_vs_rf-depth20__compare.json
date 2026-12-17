@@ -1,0 +1,114 @@
+{
+  "method": "paired percentile bootstrap over groups (b minus a)",
+  "n_groups": 40,
+  "n_hazard_groups": 36,
+  "n_boot": 1000,
+  "confidence": 0.95,
+  "auprc": {
+    "a": 0.20341339481429246,
+    "b": 0.1916835739835186,
+    "difference": -0.011729820830773868,
+    "ci": [
+      -0.02452725701807819,
+      -0.001888364017170749
+    ]
+  },
+  "budgets": [
+    {
+      "alert_rate": 0.05,
+      "recall": {
+        "a": 0.5815175397929223,
+        "b": 0.5731726162880544,
+        "difference": -0.00834492350486793,
+        "ci": [
+          -0.021004811105184283,
+          0.004345594652289947
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.1,
+      "recall": {
+        "a": 0.7362076958738989,
+        "b": 0.7357440890125174,
+        "difference": -0.00046360686138147145,
+        "ci": [
+          -0.012515177669828716,
+          0.00741254266453246
+        ]
+      }
+    },
+    {
+      "alert_rate": 0.2,
+      "recall": {
+        "a": 0.8576726935558646,
+        "b": 0.8615360840673776,
+        "difference": 0.003863390511512965,
+        "ci": [
+          -0.003790156996453305,
+          0.011498668008903618
+        ]
+      }
+    }
+  ],
+  "tuned": [
+    {
+      "target_recall": 0.95,
+      "alert_rate": {
+        "a": 0.4129318058419273,
+        "b": 0.40395528484850535,
+        "difference": -0.008976520993421944,
+        "ci": [
+          -0.02469964217099499,
+          0.005243807374780475
+        ]
+      },
+      "precision": {
+        "a": 0.02518340713311405,
+        "b": 0.025743021999648275,
+        "difference": 0.0005596148665342263,
+        "ci": [
+          -0.0003039132681260246,
+          0.0017766711416194575
+        ]
+      }
+    }
+  ],
+  "a": "rf",
+  "b": "rf-depth20",
+  "protocol": "compare",
+  "hazard_threshold": 0.2,
+  "settings": {
+    "rf": {
+      "name": "rf",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {},
+      "n_features": 42,
+      "fit_selection": {
+        "cap_per_image": null,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    },
+    "rf-depth20": {
+      "name": "rf-depth20",
+      "protocol": "cv5",
+      "level": "terrain",
+      "hazard_threshold": 0.2,
+      "target_recall": 0.95,
+      "params": {
+        "max_depth": 20,
+        "n_jobs": 6
+      },
+      "n_features": 42,
+      "fit_selection": {
+        "cap_per_image": null,
+        "max_fit_rows": null,
+        "feature_groups": null
+      }
+    }
+  }
+}
