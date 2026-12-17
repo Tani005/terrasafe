@@ -216,6 +216,12 @@ CLAIMS = [
      lambda f: f["cnn over logreg-no-gradient latency"] > 2),
     ("Methods: the CNN's learning rate peaks at 2e-3 (the weight decay is checked in tests/test_cnn.py)",
      lambda f: f["cnn lr"] == 2e-3),
+    # -- limitations
+    ("Limitations: a second training seed moves the CNN's validation AUPRC and recall at 10% flagged by little next "
+     "to its lead over the forest there (under a fifth of that lead)",
+     lambda f: abs(f["cnn other seed val auprc"] - f["cnn val auprc"]) < 0.2 * (f["cnn val auprc"] - f["rf val auprc"])
+     and abs(f["cnn other seed val recall10"] - f["cnn val recall10"])
+     < 0.2 * (f["cnn val recall10"] - f["rf val recall10"])),
     # -- expert test sets
     ("Abstract, Results: the expert test sets were evaluated once",
      lambda f: f["test repeated"] == 0),
