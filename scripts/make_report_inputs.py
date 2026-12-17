@@ -1503,7 +1503,7 @@ def write_summary(path: Path, tables: Path, figures: Path, macros: Macros) -> No
         section("Expert test sets",
                 tab("table_test", (f"Evaluated on {t('TestEvaluatedOn')}; this replaces an earlier evaluation, so the "
                                    "test sets were looked at more than once. " if macros.has("TestRepeated") else
-                                   f"Evaluated once, on {t('TestEvaluatedOn')}, after everything above was final. ")
+                                   f"Evaluated once, on {t('TestEvaluatedOn')}, with the reference configurations fixed. ")
                     + "Each model was refitted on the training and validation patches with the settings of its "
                     "cross-validation"
                     + (f" (the CNN under its per-image cap, on {t('CnnTestFitPatches')} patches)"
