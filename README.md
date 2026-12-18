@@ -17,7 +17,7 @@ CS6140 final project · Darshan Ravindra Konnur, Tanushree Thakkar
 
 ## Results at a glance
 
-Blocked 5-fold cross-validation over mission time: 591,209 patches, 6,471 of them hazard (1.09%). The images are cut into 40 windows of consecutive mission time, and every patch is scored by a model that never saw its window. A patch is *flagged* when its hazard score reaches the threshold in use. AUPRC is the area under the precision-recall curve of that score (a random score: about 0.011). Brackets are 95% intervals from resampling whole windows. Bold marks a lead over both other models that is *resolved*: on the same resampled windows, the 95% interval of the difference excludes zero.
+Blocked 5-fold cross-validation over mission time: 591,209 patches, 6,471 of them hazard (1.09%). The images are cut into 40 windows of consecutive mission time, and every patch is scored by a model that never saw its window. A patch is *flagged* when its hazard score reaches the threshold in use. AUPRC is the area under the precision-recall curve of that score (a random score: about 0.011). Brackets are 95% intervals from resampling whole windows. Bold marks a lead over both other models that is *resolved*: on the same resampled windows, the 95% interval of the difference excludes zero. In the flagged row that difference is the one at thresholds tuned on the scored patches (CNN minus forest -10.3 points [-15.2, -3.9], CNN minus logistic regression -10.4 [-15.8, -3.4]).
 
 | | Logistic regression | Random forest | CNN |
 |---|---|---|---|
@@ -96,7 +96,7 @@ flowchart LR
   | Expert test, Curiosity (322 images) | 3,770 | 3,385 | 7 |
   | Expert test, MER (204 images) | 1,473 | 1,948 | 37 |
 
-- **Split over mission time.** Images are sorted by spacecraft clock and cut into 40 windows; whole windows go to training or validation, so no image and no stereo pair is split. The windows are cut by image count, not at pauses: 92 of the 3,212 validation images (2.9%) were taken at a rover stop that also supplied training images. Leaving out the patches from such shared stops hardly changes recall (see the data audit in the [project log](PROJECT_LOG.md)). The same windows form 5 folds for cross-validation, with fold 0 equal to the validation split.
+- **Split over mission time.** Images are sorted by spacecraft clock and cut into 40 windows; whole windows go to training or validation, so no image and no stereo pair is split. The windows are cut by image count, not at pauses: 92 of the 3,212 validation images (2.9%) were taken at a rover stop that also supplied training images. Under cross-validation, leaving out the 25,707 patches taken at a stop their model also trained on lowers recall at the 95% threshold by 0.1 to 0.2 points (94.9% to 94.8%, 94.7% to 94.6%, 94.5% to 94.3%; see [`results/README.md`](results/README.md)). The same windows form 5 folds for cross-validation, with fold 0 equal to the validation split.
 - **Models.** Logistic regression (256 stored numbers) and a random forest (300 trees) on 42 handcrafted features (`src/classical.py`, `src/features.py`): intensity histogram and moments, Sobel and Canny statistics, local binary patterns, co-occurrence properties. The deep network is a compact CNN (`src/cnn.py`, trained by `scripts/train_cnn.py`): four blocks of 3×3 convolution, batch normalization and ReLU with 32, 64, 128 and 128 channels, then a global average and one linear layer; it trains from scratch for 8 epochs.
 - **Scoring.** Hazard is the positive class. Models are compared on hazard recall at a fixed *alert budget* (the highest-scoring 5%, 10% or 20% of the held-out patches are flagged, pooled over the folds) and on the share of patches that must be flagged to catch 95% of the hazard patches. The 95% threshold of a fold is chosen on the other four folds, so its recall can land above or below the target. Intervals come from resampling whole windows, and two models are compared on the same resampled windows.
 - **No number in the report is typed by hand.** `scripts/make_report_inputs.py` turns the files under `results/` into the report's numbers and tables and into `results/README.md`, and it checks the report's qualitative sentences against the numbers: it exits with an error when one of them stops being true. The test suite fails when generated files and results are out of step. The numbers on this page are copied from `results/README.md` and the report.
@@ -121,7 +121,7 @@ The forest is ahead of logistic regression by 2.9 points of recall at 10% flagge
   <img src="report/figures/window_recall_cv5.png" width="860" alt="Share of patches flagged in each of the 40 time windows, and hazard recall in the 29 windows with at least 40 hazard patches, for the three models at their 95% thresholds">
 </p>
 
-At the threshold set for 95% recall, the pooled recall comes out close to the target, and window by window it does not. The worst window with at least 40 hazard patches reaches 64% for logistic regression and 74% for the forest and for the CNN, and for logistic regression the share of patches flagged ranges from 3% to 84% across the 40 windows. Fitted on the earliest 24 windows, with the threshold taken from the next 8, the models catch 91% (logistic regression), 84% (forest) and 83% (CNN) of the hazard patches of the latest 8 windows, against the target of 95%. Most of that shortfall belongs to this stretch of terrain: under cross-validation the models catch 85%, 85% and 77% there.
+At the threshold set for 95% recall, the pooled recall comes out close to the target, and window by window it does not. The worst window with at least 40 hazard patches reaches 64% for logistic regression and 74% for the forest and for the CNN, and for logistic regression the share of patches flagged ranges from 3% to 84% across the 40 windows. Fitted on the earliest 24 windows, with the threshold taken from the next 8, the models catch 91% (logistic regression), 84% (forest) and 83% (CNN) of the hazard patches of the latest 8 windows, against the target of 95%. Most of that shortfall belongs to this stretch of terrain: under cross-validation, the thresholds taken from the other folds catch 85%, 85% and 77% there, while flagging fewer of its patches (20%, 26% and 16%, against 27%, 29% and 26% in the forward check).
 
 ### Size and speed
 
@@ -160,7 +160,7 @@ With 100 trees the forest also has to flag 46% instead of 41% of the patches to 
 
 ### The expert test sets, once
 
-Each model was refitted on the training and validation patches (logistic regression and the forest on all 591,209, the CNN on 299,180 of them, under its cap of 20 non-hazard patches per image) and scored once, on Dec 16, 2026. Accuracy is at the default decision, where each patch gets its most probable risk level; hazard caught and flagged are at the threshold its cross-validation had fixed for 95% recall.
+Each model was refitted on the training and validation patches (logistic regression and the forest on all 591,209, the CNN on 299,180 of them, under its cap of 20 non-hazard patches per image) and scored once, on Dec 16, 2026. Accuracy is at the default decision, where each patch gets its most probable risk level; hazard caught and flagged are at the threshold that each model's cross-validation had fixed for 95% recall.
 
 | Model | Curiosity: accuracy | hazard caught | flagged | MER: accuracy | hazard caught | flagged |
 |---|---|---|---|---|---|---|
@@ -168,7 +168,7 @@ Each model was refitted on the training and validation patches (logistic regress
 | Random forest | 94% | 7 of 7 | 20% | 73% | 34 of 37 | 40% |
 | CNN | 97% | 7 of 7 | 14% | 84% | 31 of 37 | 32% |
 
-The hazard columns are counts, not estimates of recall: the 7 Curiosity patches are one image, and the 37 MER patches come from three. By the default decision no model finds any of the 37 MER hazard patches, and the forest finds 3 of the 7 on Curiosity. `scripts/evaluate_test.py` refuses to run while `results/test/` holds a result, and the score of every test patch is stored next to the results, so a later question can be answered without scoring the test sets again. Please do not pass `--overwrite` or another `--out`.
+The hazard columns are counts, not estimates of recall: the 7 Curiosity patches are one image, and the 37 MER patches come from three. By the default decision no model finds any of the 37 MER hazard patches; on Curiosity logistic regression and the CNN find all 7 and the forest 3. `scripts/evaluate_test.py` does not score again any model whose result is in `results/test/`, and with the three results there it refuses to run; the score of every test patch is stored next to the results, so a later question can be answered without scoring the test sets again. Please do not pass `--overwrite` or another `--out`.
 
 ## Limitations
 
