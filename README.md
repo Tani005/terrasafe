@@ -48,10 +48,10 @@ What a model of this size offers a planner is a ranking of where to look, not a 
 
 ```bash
 git clone https://github.com/Tani005/terrasafe.git && cd terrasafe
-python3 -m pip install -r requirements.txt   # Python 3.9 or newer; PyTorch is in the list, only the CNN needs it
-make test      # 415 tests on a synthetic mini-dataset, about 20 s; no download needed
-make report    # numbers, tables and report/main.pdf again from the results in git (needs tectonic)
-make data      # optional, 5.6 GB: for the notebook and for retraining, not for the steps above
+python3 -m pip install -r requirements.txt   # Python 3.9 or newer
+make test      # 415 tests on a synthetic mini-dataset, about 20 s; no download
+make report    # numbers, tables and report/main.pdf from the results in git (needs tectonic)
+# optional, 5.6 GB, for the notebook and for retraining (not for the steps above): make data
 ```
 
 - **Just looking?** [`results/README.md`](results/README.md) has every table and figure, and [`report/main.pdf`](report/main.pdf) is the report (9 pages and references). All results, the saved patch dataset and the held-out predictions of the three reference models are in git, so the tables and the report rebuild without any training.
@@ -66,7 +66,7 @@ from patch_index import load_index, relabel
 
 index, images, manifest = load_index("artifacts/patch_dataset")   # one row per patch, 601,829 rows
 train = index[index.split == "train"]
-y_at_30 = relabel(index, 0.30)        # risk levels (0 safe, 1 caution, 2 hazard) under a 30% hazard rule
+y_at_30 = relabel(index, 0.30)        # risk levels (0 safe, 1 caution, 2 hazard) under a 30% rule
 ```
 
 ## How it works
@@ -188,9 +188,9 @@ The hazard columns are counts, not estimates of recall: the 7 Curiosity patches 
 ```bash
 make data          # 5.6 GB slice of AI4Mars, about 10 minutes
 make all           # everything classical, the figures and the report: about an hour on 10 cores
-make cnn           # the CNN: validation split, 5 folds, forward check, a second seed (8 trainings), comparisons, timing
+make cnn           # the CNN: 8 trainings (split, 5 folds, forward check, a second seed), timing
 make cnn-sensitivity   # the CNN under the 10% / 20% / 30% hazard rule (15 trainings)
-make hyperparameters   # one setting of each model changed at a time (11 classical variants, 10 CNN trainings)
+make hyperparameters   # one setting changed at a time: 11 classical variants, 10 CNN trainings
 make figures report    # again after any of the three targets above
 ```
 
@@ -201,7 +201,7 @@ Everything that takes long is cached or saved: the patch dataset, all results an
 <details>
 <summary><b>Notes on rebuilding</b> (the data, the CNN, the test sets, other machines, LaTeX)</summary>
 
-- `make data` runs `scripts/fetch_msl_ncam.py`, which reads the table of contents of the 16.2 GB Zenodo archive and downloads only the byte ranges that hold the files we use: about 6.0 GB transferred for 5.6 GB on disk (Curiosity Navcam labels, the images that have a label, the MER test set). Every file is checked against the CRC stored in the archive, a second run resumes where the first stopped, and `--verify` re-checks the files already on disk. `--what labels` fetches the label masks alone (86 MB to download, 116 MB on disk); that is enough to rebuild the patch dataset and run the audit, and only features, pixels and the patch gallery need the images. Data lands in `ai4mars_data/` (gitignored). To keep it somewhere else, set `TERRASAFE_DATA` or pass `--dest`; the other scripts look in the same place.
+- `make data` runs `scripts/fetch_msl_ncam.py`, which reads the table of contents of the 16.2 GB Zenodo archive and downloads only the byte ranges that hold the files we use: about 6.0 GB transferred for 5.6 GB on disk (Curiosity Navcam labels, the images that have a label, the MER test set). Every file is checked against the CRC stored in the archive, a second run resumes where the first stopped, and `--verify` re-checks the files already on disk. `--what labels` fetches the label masks alone (86 MB to download, 116 MB on disk); that is enough to rebuild the patch dataset and run the audit, and only features, pixels and the patch gallery need the images. Data lands in `ai4mars_data/` (gitignored). To keep it somewhere else, set `TERRASAFE_DATA` before `make data`; the other make targets and scripts read the same variable (`--dest` on its own moves only the download).
 - `make all` leaves the CNN out, because it needs PyTorch and a GPU to finish in reasonable time; its results are in git, so figures and report build without it. `make test-set` is the one evaluation on the expert test sets. Its results go into git, and it refuses to run a second time.
 - The CNN needs PyTorch, which `requirements.txt` already installs, and the pixel file `artifacts/cache/pixels.npy` (9.9 GB, written once by the first run). One training takes about 10 minutes.
 - `make hyperparameters` skips every variant whose result file is in `results/hyperparameters/`, and all 13 of ours are in git, so on a clone it trains nothing. To run the whole study again, delete the folder first (`rm -r results/hyperparameters`; `git checkout results/hyperparameters` brings ours back), then `make hyperparameters && make report`.
